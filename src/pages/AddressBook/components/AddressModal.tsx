@@ -93,7 +93,7 @@ export const AddressModal = ({
 
           <button 
             disabled={processing}
-            className="w-full py-4 bg-primary-500 text-white rounded-2xl font-black uppercase tracking-widest shadow-xl shadow-primary-500/20 hover:scale-[1.02] transition-all flex items-center justify-center gap-2 disabled:opacity-50 text-xs sm:text-sm"
+            className="w-full px-4 py-3 sm:py-3.5 bg-primary-500 text-white rounded-2xl font-black uppercase tracking-widest shadow-xl shadow-primary-500/20 hover:scale-[1.01] transition-all flex items-center justify-center gap-2 disabled:opacity-50 text-xs sm:text-sm"
           >
             {processing ? <Loader2 className="animate-spin" /> : <MapPin size={18} />}
             {processing ? 'Saving...' : t('save')}

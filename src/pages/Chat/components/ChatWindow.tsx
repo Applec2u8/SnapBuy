@@ -1,10 +1,12 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { X, Send, Loader2, User, MessageCircle, ImagePlus, ChevronLeft, ChevronRight, Trash2, Pencil, CheckSquare, Square, Check, Ban, MoreVertical, ArrowLeft, MessageSquarePlus, ClipboardCopy } from 'lucide-react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { X, Send, Loader2, User, MessageCircle, ImagePlus, ChevronLeft, ChevronRight, Trash2, Pencil, CheckSquare, Square, Check, CheckCheck, Ban, MoreVertical, ArrowLeft, ClipboardCopy, Reply, AlertCircle, RotateCcw } from 'lucide-react';
 import { useChat } from '../hooks/useChat';
 import { useAuthStore } from '../../../store/useAuthStore';
-import { format } from 'date-fns';
+import { format, isToday, isYesterday } from 'date-fns';
 import { toast } from 'sonner';
-import { useTranslation } from 'react-i18next';
+import { QuickFaqsBar } from '../../../components/chat/QuickFaqsBar';
+import { MAX_CHAT_IMAGE_BYTES } from '../services/chatSendQueue';
 
 const SUPPORT_SHOP_ID = '00000000-0000-0000-0000-000000000000';
 
@@ -12,24 +14,24 @@ interface ChatWindowProps {
   conversationId?: string;
   shopId?: string;
   shopName?: string;
+  avatarUrl?: string;
   customerUserId?: string; // The buyer's user ID — used to align bubbles correctly regardless of which admin is viewing
+  fullScreenMobile?: boolean;
   onClose: () => void;
   onBack?: () => void;
 }
 
-export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, onClose, onBack }: ChatWindowProps) => {
+export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, customerUserId, fullScreenMobile = false, onClose, onBack }: ChatWindowProps) => {
   const { user } = useAuthStore();
-  const { t } = useTranslation();
 
   // Input & Upload state
   const [inputValue, setInputValue] = useState('');
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(false);
 
-  // Lightbox state
-  const [lightboxImages, setLightboxImages] = useState<string[]>([]);
-  const [lightboxIndex, setLightboxIndex] = useState(0);
+  // Lightbox gallery state
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const swipeStartX = useRef<number | null>(null);
 
   // Selection mode state
   const [selectionMode, setSelectionMode] = useState(false);
@@ -43,15 +45,74 @@ export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, o
   // Context menu state
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; msg: any } | null>(null);
 
-  // Quick replies state
-  const [showQuickReplies, setShowQuickReplies] = useState(false);
+  // Reply / Quote state
+  const [replyToMsg, setReplyToMsg] = useState<any | null>(null);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
+  const textInputRef = useRef<HTMLInputElement>(null);
   const touchTimerRef = useRef<any>(null);
+  const messageRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  const { messages, loading, sendMessage, deleteMessages, editMessage, uploadImage, getOrCreateConversation } = useChat(conversationId, shopId);
+  const { messages, loading, sendMessage, retrySend, discardPendingSend, deleteMessages, editMessage, getOrCreateConversation } = useChat(conversationId, shopId);
+
+  const messagesById = useMemo(() => {
+    const map = new Map<string, any>();
+    messages.forEach((m) => map.set(m.id, m));
+    return map;
+  }, [messages]);
+
+  const getSenderLabel = (msg: any) => {
+    const isMe = customerUserId
+      ? msg.sender_id !== customerUserId
+      : msg.sender_id === user?.id;
+    return isMe ? 'You' : shopName || 'User';
+  };
+
+  const galleryItems = useMemo(() => {
+    const items: Array<{ url: string; msgId: string; senderLabel: string; createdAt: string }> = [];
+    for (const msg of messages) {
+      if (msg.is_deleted || !msg.image_url) continue;
+      const urls = String(msg.image_url)
+        .split(',')
+        .map((u) => u.trim())
+        .filter(Boolean);
+      const senderLabel = customerUserId
+        ? msg.sender_id !== customerUserId
+          ? 'You'
+          : shopName || 'User'
+        : msg.sender_id === user?.id
+          ? 'You'
+          : shopName || 'User';
+      for (const url of urls) {
+        items.push({
+          url,
+          msgId: msg.id,
+          senderLabel,
+          createdAt: msg.created_at,
+        });
+      }
+    }
+    return items;
+  }, [messages, customerUserId, shopName, user?.id]);
+
+  const handleStartReply = (msg: any) => {
+    setReplyToMsg(msg);
+    setContextMenu(null);
+    setTimeout(() => textInputRef.current?.focus(), 30);
+  };
+
+  const scrollToMessage = (targetId: string) => {
+    const el = messageRefs.current[targetId];
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedMsgId(targetId);
+    setTimeout(() => {
+      setHighlightedMsgId((prev) => (prev === targetId ? null : prev));
+    }, 1600);
+  };
 
   useEffect(() => {
     if (shopId && !conversationId) {
@@ -63,14 +124,7 @@ export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, o
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-    // Auto-show quick replies for support shop if no messages exist yet
-    if (shopId === SUPPORT_SHOP_ID && messages.length === 0 && !loading) {
-      setShowQuickReplies(true);
-    } else if (shopId === SUPPORT_SHOP_ID && messages.length > 0 && showQuickReplies) {
-      // Auto-hide when a message is sent or loaded
-      setShowQuickReplies(false);
-    }
-  }, [messages, shopId, loading]);
+  }, [messages]);
 
   // Close context menu on outside click
   useEffect(() => {
@@ -96,8 +150,8 @@ export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, o
       return;
     }
     const validFiles = files.filter(file => {
-      if (file.size > 5 * 1024 * 1024) {
-        toast.error(`${file.name} is larger than 5MB.`);
+      if (file.size > MAX_CHAT_IMAGE_BYTES) {
+        toast.error(`${file.name} exceeds the 10 MB limit.`);
         return false;
       }
       return true;
@@ -119,33 +173,47 @@ export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, o
     });
   };
 
-  // ─── Send Handler ──────────────────────────────────────────────
-  const handleSend = async (e: React.FormEvent) => {
+  // ─── Send Handler (Instant Optimistic) ─────────────────────────
+  const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputValue.trim() && selectedImages.length === 0) return;
-    setUploading(true);
-    let finalImageUrl: string | undefined;
-    if (selectedImages.length > 0) {
-      const urls = await Promise.all(selectedImages.map(f => uploadImage(f)));
-      const valid = urls.filter(Boolean) as string[];
-      if (valid.length > 0) finalImageUrl = valid.join(',');
-    }
+
     const content = inputValue;
+    const filesToSend = [...selectedImages];
+    const replyId = replyToMsg?.id || null;
+
     setInputValue('');
     setSelectedImages([]);
     setImagePreviews([]);
-    await sendMessage(content, finalImageUrl);
-    setUploading(false);
+    setReplyToMsg(null);
+
+    void sendMessage(content, filesToSend, replyId);
+    setTimeout(() => textInputRef.current?.focus(), 0);
   };
 
-  // ─── Lightbox Handlers ─────────────────────────────────────────
-  const openLightbox = (images: string[], index: number) => {
-    setLightboxImages(images);
-    setLightboxIndex(index);
+  // ─── Lightbox Gallery Handlers ─────────────────────────────────
+  const openLightboxForImage = (msgId: string, url: string) => {
+    const idx = galleryItems.findIndex((item) => item.msgId === msgId && item.url === url);
+    if (idx >= 0) {
+      setLightboxIndex(idx);
+    } else {
+      const fallbackIdx = galleryItems.findIndex((item) => item.url === url);
+      setLightboxIndex(fallbackIdx >= 0 ? fallbackIdx : 0);
+    }
   };
-  const closeLightbox = () => { setLightboxImages([]); setLightboxIndex(0); };
-  const nextImage = (e: React.MouseEvent) => { e.stopPropagation(); setLightboxIndex(p => (p + 1) % lightboxImages.length); };
-  const prevImage = (e: React.MouseEvent) => { e.stopPropagation(); setLightboxIndex(p => p === 0 ? lightboxImages.length - 1 : p - 1); };
+  const closeLightbox = () => setLightboxIndex(null);
+  const nextImage = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (galleryItems.length <= 1) return;
+    setLightboxIndex((p) => (p === null ? 0 : (p + 1) % galleryItems.length));
+  };
+  const prevImage = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (galleryItems.length <= 1) return;
+    setLightboxIndex((p) =>
+      p === null ? 0 : p === 0 ? galleryItems.length - 1 : p - 1
+    );
+  };
 
   // ─── Selection Handlers ────────────────────────────────────────
   const toggleSelect = (id: string) => {
@@ -273,10 +341,16 @@ export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, o
   };
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-[#0A0C10] shadow-2xl overflow-hidden rounded-t-[32px] sm:rounded-3xl border border-slate-200 dark:border-white/5">
+    <div className={`flex flex-col h-full w-full max-w-full min-w-0 overflow-x-hidden bg-white dark:bg-[#0A0C10] overflow-hidden ${
+      fullScreenMobile
+        ? 'rounded-none border-0 shadow-none dark:bg-slate-950'
+        : 'shadow-2xl rounded-t-[32px] sm:rounded-3xl border border-slate-200 dark:border-white/5'
+    }`}>
       
       {/* Header */}
-      <div className="px-6 py-5 bg-white dark:bg-[#0F1116] border-b border-slate-200 dark:border-white/5 flex items-center justify-between gap-3">
+      <div className={`w-full min-w-0 bg-white dark:bg-[#0F1116] border-b border-slate-200 dark:border-white/5 flex items-center justify-between gap-2 flex-shrink-0 ${
+        fullScreenMobile ? 'h-14 px-3 dark:bg-slate-950' : 'px-6 py-5 gap-3'
+      }`}>
         {selectionMode ? (
           <>
             <div className="flex items-center gap-3">
@@ -306,19 +380,25 @@ export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, o
           </>
         ) : (
           <>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
               {onBack && (
-                <button onClick={onBack} className="p-2 hover:bg-slate-100 dark:hover:bg-white/5 rounded-full transition-colors -ml-1">
-                  <ArrowLeft size={20} className="text-slate-400" />
+                <button onClick={onBack} className="p-2 hover:bg-slate-100 dark:hover:bg-white/5 rounded-full transition-colors -ml-1 flex-shrink-0" aria-label="Back to conversations">
+                  <ArrowLeft size={20} className="text-slate-600 dark:text-slate-300" />
                 </button>
               )}
-              <div className="w-10 h-10 rounded-full bg-primary-500/10 flex items-center justify-center text-primary-500 border border-primary-500/20">
-                <User size={20} />
+              <div className={`rounded-full bg-primary-500/10 flex items-center justify-center text-primary-500 border border-primary-500/20 overflow-hidden flex-shrink-0 ${
+                fullScreenMobile ? 'w-9 h-9' : 'w-10 h-10'
+              }`}>
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt={shopName || 'Avatar'} className="w-full h-full object-cover" />
+                ) : (
+                  <User size={fullScreenMobile ? 17 : 20} />
+                )}
               </div>
-              <div>
-                <h3 className="text-sm font-black uppercase tracking-tight text-slate-900 dark:text-white">{shopName || 'Chat'}</h3>
+              <div className="min-w-0">
+                <h3 className="text-sm font-black uppercase tracking-tight text-slate-900 dark:text-white truncate">{shopName || 'Chat'}</h3>
                 <div className="flex items-center gap-1.5">
-                  <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
+                  <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse flex-shrink-0" />
                   <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-widest">Live Messenger</span>
                 </div>
               </div>
@@ -342,7 +422,9 @@ export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, o
       </div>
 
       {/* Messages Area */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-6 space-y-4 no-scrollbar bg-slate-50/50 dark:bg-black/20">
+      <div ref={scrollRef} className={`flex-1 w-full max-w-full min-w-0 overflow-y-auto overflow-x-hidden space-y-4 no-scrollbar bg-slate-50/50 dark:bg-black/20 ${
+        fullScreenMobile ? 'px-3.5 py-4' : 'p-6'
+      }`}>
         {loading ? (
           <div className="flex items-center justify-center h-full">
             <Loader2 className="animate-spin text-primary-500" />
@@ -355,180 +437,326 @@ export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, o
             <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Start a conversation with {shopName}</p>
           </div>
         ) : (
-          messages.map((msg) => {
+          messages.map((msg, idx) => {
             const isMe = customerUserId
               ? msg.sender_id !== customerUserId   // shop/admin side → right bubble
               : msg.sender_id === user?.id;          // fallback for non-admin usage
             const isSelected = selectedIds.has(msg.id);
             const isEditing = editingId === msg.id;
             const isDeleted = msg.is_deleted;
+            const isHighlighted = highlightedMsgId === msg.id;
+            const referencedMsg = msg.reply_to_id ? messagesById.get(msg.reply_to_id) : null;
+
+            const msgDate = new Date(msg.created_at);
+            const dateKey = format(msgDate, 'yyyy-MM-dd');
+            const prevDateKey = idx > 0 ? format(new Date(messages[idx - 1].created_at), 'yyyy-MM-dd') : null;
+            const showDateSeparator = dateKey !== prevDateKey;
+            const dateLabel = isToday(msgDate)
+              ? 'Today'
+              : isYesterday(msgDate)
+                ? 'Yesterday'
+                : format(msgDate, 'MMM d, yyyy');
+
+            const dateSeparatorNode = showDateSeparator ? (
+              <div className="flex justify-center my-3">
+                <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300 backdrop-blur-sm">
+                  {dateLabel}
+                </span>
+              </div>
+            ) : null;
 
             // Deleted message placeholder — no interactions
             if (isDeleted) {
               return (
-                <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                  <div className="max-w-[80%] space-y-1">
-                    <div className={`px-4 py-3 rounded-2xl flex items-center gap-2 ${
-                      isMe
-                        ? 'bg-primary-500/20 text-primary-300 rounded-tr-none'
-                        : 'bg-slate-100 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 rounded-tl-none border border-slate-200 dark:border-white/5'
-                    }`}>
-                      <Ban size={13} className="flex-shrink-0 opacity-60" />
-                      <span className="text-xs italic opacity-70">ข้อความนี้ถูกลบแล้ว</span>
+                <React.Fragment key={msg.id}>
+                  {dateSeparatorNode}
+                  <div
+                    ref={(el) => { messageRefs.current[msg.id] = el; }}
+                    className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div className="max-w-[80%] space-y-1">
+                      <div className={`px-4 py-3 rounded-2xl flex items-center gap-2 ${
+                        isMe
+                          ? 'bg-primary-500/20 text-primary-300 rounded-tr-none'
+                          : 'bg-slate-100 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 rounded-tl-none border border-slate-200 dark:border-white/5'
+                      }`}>
+                        <Ban size={13} className="flex-shrink-0 opacity-60" />
+                        <span className="text-xs italic opacity-70">ข้อความนี้ถูกลบแล้ว</span>
+                      </div>
+                      <p className={`text-[8px] font-bold uppercase tracking-widest text-slate-400 ${isMe ? 'text-right' : 'text-left'}`}>
+                        {format(msgDate, 'HH:mm')}
+                      </p>
                     </div>
-                    <p className={`text-[8px] font-bold uppercase tracking-widest text-slate-400 ${isMe ? 'text-right' : 'text-left'}`}>
-                      {format(new Date(msg.created_at), 'HH:mm')}
-                    </p>
                   </div>
-                </div>
+                </React.Fragment>
               );
             }
 
             return (
-              <div
-                key={msg.id}
-                className={`flex items-end gap-2 ${isMe ? 'justify-end' : 'justify-start'} animate-in slide-in-from-bottom-2 duration-300 group`}
-                onContextMenu={(e) => !msg.is_deleted && handleContextMenu(e, msg)}
-              >
-                {/* Selection checkbox — skip deleted messages */}
-                {selectionMode && isMe && !isDeleted && (
-                  <button onClick={() => toggleSelect(msg.id)} className="flex-shrink-0 mb-4 transition-transform hover:scale-110">
-                    {isSelected
-                      ? <div className="w-5 h-5 rounded-full bg-primary-500 flex items-center justify-center"><Check size={12} className="text-white" /></div>
-                      : <div className="w-5 h-5 rounded-full border-2 border-slate-400 dark:border-slate-500" />
-                    }
-                  </button>
-                )}
-
-                {/* Desktop/Mobile Options Icon next to bubble (only for our own messages) */}
-                {isMe && !isDeleted && !selectionMode && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      openMenuAt(rect.left, rect.bottom + 4, msg);
-                    }}
-                    className="p-1 hover:bg-slate-100 dark:hover:bg-white/5 rounded-full text-slate-400 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 active:opacity-100 transition-opacity duration-200"
-                    title="Options"
-                  >
-                    <MoreVertical size={16} />
-                  </button>
-                )}
-
+              <React.Fragment key={msg.id}>
+                {dateSeparatorNode}
                 <div
-                  className={`max-w-[80%] space-y-1 ${isSelected ? 'opacity-70 scale-[0.98]' : ''} transition-all`}
-                  onClick={() => selectionMode && isMe && toggleSelect(msg.id)}
-                  onTouchStart={(e) => handleTouchStart(e, msg)}
-                  onTouchEnd={handleTouchEnd}
-                  onTouchMove={handleTouchMove}
+                  ref={(el) => { messageRefs.current[msg.id] = el; }}
+                  className={`flex items-end gap-1.5 w-full min-w-0 ${isMe ? 'justify-end' : 'justify-start'} animate-in slide-in-from-bottom-2 duration-300 group`}
+                  onContextMenu={(e) => !msg.is_deleted && !msg._status && handleContextMenu(e, msg)}
                 >
-                  {/* Message bubble */}
-                  <div className={`px-4 py-3 rounded-2xl text-sm font-medium ${
-                    isMe
-                      ? `bg-primary-500 text-white rounded-tr-none shadow-lg shadow-primary-500/20 ${selectionMode ? 'cursor-pointer' : ''}`
-                      : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-tl-none border border-slate-200 dark:border-white/5'
-                  } ${isSelected ? 'ring-2 ring-primary-400' : ''}`}>
+                  {/* Selection checkbox — skip deleted or pending messages */}
+                  {selectionMode && isMe && !isDeleted && !msg._status && (
+                    <button onClick={() => toggleSelect(msg.id)} className="flex-shrink-0 mb-4 transition-transform hover:scale-110">
+                      {isSelected
+                        ? <div className="w-5 h-5 rounded-full bg-primary-500 flex items-center justify-center"><Check size={12} className="text-white" /></div>
+                        : <div className="w-5 h-5 rounded-full border-2 border-slate-400 dark:border-slate-500" />
+                      }
+                    </button>
+                  )}
 
-                    {/* Images grid */}
-                    {msg.image_url && (
-                      <div className={`grid gap-2 mb-2 ${msg.image_url.split(',').length > 1 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1'}`}>
-                        {msg.image_url.split(',').map((url: string, idx: number, arr: string[]) => (
-                          <img
-                            key={idx}
-                            src={url}
-                            alt={`attachment-${idx}`}
-                            onClick={(e) => { if (!selectionMode) { e.stopPropagation(); openLightbox(arr, idx); } }}
-                            className={`max-w-full rounded-lg object-cover w-full h-auto ${!selectionMode ? 'cursor-pointer hover:opacity-90' : ''} transition-opacity`}
-                            style={{ maxHeight: arr.length > 1 ? '120px' : '200px' }}
-                          />
-                        ))}
-                      </div>
-                    )}
+                  {/* Left-side actions for outgoing messages (Reply + Options) */}
+                  {isMe && !isDeleted && !selectionMode && !msg._status && (
+                    <div className="flex items-center gap-0.5 flex-shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleStartReply(msg);
+                        }}
+                        className="p-1 hover:bg-slate-100 dark:hover:bg-white/5 rounded-full text-slate-400 hover:text-primary-500"
+                        title="Reply"
+                      >
+                        <Reply size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          openMenuAt(rect.left, rect.bottom + 4, msg);
+                        }}
+                        className="p-1 hover:bg-slate-100 dark:hover:bg-white/5 rounded-full text-slate-400"
+                        title="Options"
+                      >
+                        <MoreVertical size={15} />
+                      </button>
+                    </div>
+                  )}
 
-                    {/* Text content or edit input */}
-                    {isEditing ? (
-                      <form onSubmit={handleEditSubmit} className="flex items-center gap-2">
-                        <input
-                          ref={editInputRef}
-                          value={editValue}
-                          onChange={e => setEditValue(e.target.value)}
-                          onKeyDown={e => e.key === 'Escape' && setEditingId(null)}
-                          className="flex-1 bg-white/20 text-white placeholder-white/60 px-3 py-1.5 rounded-lg outline-none border border-white/30 focus:border-white text-sm"
-                        />
-                        <button type="submit" className="p-1.5 bg-white/20 hover:bg-white/30 rounded-lg transition-colors">
-                          <Check size={14} className="text-white" />
-                        </button>
-                        <button type="button" onClick={() => setEditingId(null)} className="p-1.5 bg-white/10 hover:bg-white/20 rounded-lg transition-colors">
-                          <X size={14} className="text-white" />
-                        </button>
-                      </form>
-                    ) : (
-                      msg.content && (
-                        <div
-                          className={`flex items-start gap-2 transition-all ${copiedMessageId === msg.id ? 'bg-slate-200 dark:bg-slate-800 rounded-2xl p-2' : ''}`}
-                          onDoubleClick={() => handleDoubleCopy(msg.content, msg.id)}
+                  <div
+                    className={`max-w-[80%] min-w-0 space-y-1 ${isSelected ? 'opacity-70 scale-[0.98]' : ''} ${msg._status === 'sending' ? 'opacity-90' : ''} transition-all`}
+                    onClick={() => selectionMode && isMe && !msg._status && toggleSelect(msg.id)}
+                    onTouchStart={(e) => !msg._status && handleTouchStart(e, msg)}
+                    onTouchEnd={handleTouchEnd}
+                    onTouchMove={handleTouchMove}
+                  >
+                    {/* Message bubble */}
+                    <div className={`px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-sm font-medium min-w-0 max-w-full overflow-hidden transition-all ${
+                      isMe
+                        ? `bg-primary-500 text-white rounded-tr-none shadow-lg shadow-primary-500/20 ${selectionMode ? 'cursor-pointer' : ''}`
+                        : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-tl-none border border-slate-200 dark:border-white/5'
+                    } ${isSelected ? 'ring-2 ring-primary-400' : ''} ${
+                      isHighlighted ? 'ring-2 ring-amber-400 scale-[1.02]' : ''
+                    } ${msg._status === 'failed' ? 'ring-2 ring-red-500/70' : ''}`}>
+
+                      {/* Quoted Reply Block */}
+                      {msg.reply_to_id && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            scrollToMessage(msg.reply_to_id);
+                          }}
+                          className={`w-full min-w-0 overflow-hidden text-left mb-2 px-2.5 py-1.5 rounded-xl border-l-2 transition-colors block ${
+                            isMe
+                              ? 'bg-black/15 hover:bg-black/25 border-white/70 text-white/90'
+                              : 'bg-slate-100 dark:bg-white/5 hover:bg-slate-200/80 dark:hover:bg-white/10 border-primary-500 text-slate-700 dark:text-slate-200'
+                          }`}
                         >
-                          <span className="break-words flex-1">{msg.content}</span>
-                          <button
-                            type="button"
-                            onClick={() => copyMessageText(msg.content, msg.id)}
-                            className={`p-1 rounded-full transition-colors ${copiedMessageId === msg.id ? 'bg-primary-500 text-white' : 'text-slate-400 hover:text-slate-700 dark:hover:text-white'}`}
-                            title="Copy message"
-                          >
-                            <ClipboardCopy size={14} />
-                          </button>
+                          <p className="text-[10px] font-black uppercase tracking-wider opacity-85 truncate">
+                            {referencedMsg ? getSenderLabel(referencedMsg) : 'Original Message'}
+                          </p>
+                          <p className="text-xs opacity-80 truncate">
+                            {!referencedMsg
+                              ? 'Message unavailable'
+                              : referencedMsg.is_deleted
+                                ? 'Message deleted'
+                                : referencedMsg.content || (referencedMsg.image_url ? '📷 Photo' : '')}
+                          </p>
+                        </button>
+                      )}
+
+                      {/* Images grid */}
+                      {msg.image_url && (
+                        <div className={`grid gap-2 ${msg.content ? 'mb-2' : ''} ${msg.image_url.split(',').length > 1 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1'}`}>
+                          {msg.image_url.split(',').map((url: string, idx: number, arr: string[]) => (
+                            <div key={idx} className="relative overflow-hidden rounded-lg">
+                              <img
+                                src={url}
+                                alt={`attachment-${idx}`}
+                                onClick={(e) => { if (!selectionMode) { e.stopPropagation(); openLightboxForImage(msg.id, url); } }}
+                                className={`max-w-full rounded-lg object-cover w-full h-auto ${!selectionMode ? 'cursor-pointer hover:opacity-90' : ''} transition-opacity`}
+                                style={{ maxHeight: arr.length > 1 ? '120px' : '220px' }}
+                              />
+                              {msg._status === 'sending' && (
+                                <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
+                                  <Loader2 size={18} className="animate-spin text-white" />
+                                </div>
+                              )}
+                            </div>
+                          ))}
                         </div>
-                      )
-                    )}
+                      )}
 
+                      {/* Text content or edit input */}
+                      {isEditing ? (
+                        <form onSubmit={handleEditSubmit} className="flex items-center gap-2 min-w-0">
+                          <input
+                            ref={editInputRef}
+                            value={editValue}
+                            onChange={e => setEditValue(e.target.value)}
+                            onKeyDown={e => e.key === 'Escape' && setEditingId(null)}
+                            className="flex-1 min-w-0 bg-white/20 text-white placeholder-white/60 px-3 py-1.5 rounded-lg outline-none border border-white/30 focus:border-white text-sm"
+                          />
+                          <button type="submit" className="p-1.5 bg-white/20 hover:bg-white/30 rounded-lg transition-colors flex-shrink-0">
+                            <Check size={14} className="text-white" />
+                          </button>
+                          <button type="button" onClick={() => setEditingId(null)} className="p-1.5 bg-white/10 hover:bg-white/20 rounded-lg transition-colors flex-shrink-0">
+                            <X size={14} className="text-white" />
+                          </button>
+                        </form>
+                      ) : (
+                        msg.content && (
+                          <div
+                            className={`flex items-start gap-2 min-w-0 transition-all ${copiedMessageId === msg.id ? 'bg-slate-200 dark:bg-slate-800 rounded-2xl p-2' : ''}`}
+                            onDoubleClick={() => handleDoubleCopy(msg.content, msg.id)}
+                          >
+                            <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] whitespace-pre-wrap">{msg.content}</span>
+                            <button
+                              type="button"
+                              onClick={() => copyMessageText(msg.content, msg.id)}
+                              className={`p-1 rounded-full flex-shrink-0 transition-colors ${copiedMessageId === msg.id ? 'bg-primary-500 text-white' : isMe ? 'text-white/70 hover:text-white' : 'text-slate-400 hover:text-slate-700 dark:hover:text-white'}`}
+                              title="Copy message"
+                            >
+                              <ClipboardCopy size={14} />
+                            </button>
+                          </div>
+                        )
+                      )}
+
+                    </div>
+
+                    {/* Timestamp + edited badge + delivery/read status */}
+                    <div className={`flex items-center gap-1.5 ${isMe ? 'justify-end' : 'justify-start'}`}>
+                      {msg.is_edited && (
+                        <span className="text-[8px] font-bold uppercase tracking-widest text-slate-400 italic">edited</span>
+                      )}
+                      <p className="text-[8px] font-bold uppercase tracking-widest text-slate-400">
+                        {format(msgDate, 'HH:mm')}
+                      </p>
+                      {isMe && (
+                        msg._status === 'sending' ? (
+                          <span className="inline-flex items-center gap-1 text-[9px] font-bold text-slate-400" title="Sending...">
+                            <Loader2 size={10} className="animate-spin" />
+                          </span>
+                        ) : msg._status === 'failed' ? (
+                          <span className="inline-flex items-center gap-1">
+                            <AlertCircle size={11} className="text-red-500" />
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void retrySend(msg.id);
+                              }}
+                              className="inline-flex items-center gap-0.5 text-[9px] font-black text-red-500 hover:underline"
+                            >
+                              <RotateCcw size={9} />
+                              Retry
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void discardPendingSend(msg.id);
+                              }}
+                              className="text-[9px] font-bold text-slate-400 hover:text-red-400 ml-1"
+                              title="Discard"
+                            >
+                              ✕
+                            </button>
+                          </span>
+                        ) : msg.is_read ? (
+                          <span title="Read" className="inline-flex items-center">
+                            <CheckCheck size={13} className="text-sky-500 flex-shrink-0" />
+                          </span>
+                        ) : (
+                          <span title="Sent" className="inline-flex items-center">
+                            <Check size={13} className="text-slate-400 flex-shrink-0" />
+                          </span>
+                        )
+                      )}
+                    </div>
                   </div>
 
-                  {/* Timestamp + edited badge */}
-                  <div className={`flex items-center gap-1.5 ${isMe ? 'justify-end' : 'justify-start'}`}>
-                    {msg.is_edited && (
-                      <span className="text-[8px] font-bold uppercase tracking-widest text-slate-400 italic">edited</span>
-                    )}
-                    <p className="text-[8px] font-bold uppercase tracking-widest text-slate-400">
-                      {format(new Date(msg.created_at), 'HH:mm')}
-                    </p>
-                  </div>
+                  {/* Right-side Reply button for incoming messages */}
+                  {!isMe && !isDeleted && !selectionMode && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleStartReply(msg);
+                      }}
+                      className="p-1 flex-shrink-0 hover:bg-slate-100 dark:hover:bg-white/5 rounded-full text-slate-400 hover:text-primary-500 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity duration-200"
+                      title="Reply"
+                    >
+                      <Reply size={15} />
+                    </button>
+                  )}
                 </div>
-              </div>
+              </React.Fragment>
             );
           })
         )}
       </div>
 
-      {/* Quick Replies for Support */}
+      {/* Collapsible Quick FAQs / Quick Replies Bar */}
       {shopId === SUPPORT_SHOP_ID && (
-        <div className={`bg-slate-50/50 dark:bg-black/20 px-6 flex gap-2 overflow-x-auto no-scrollbar transition-all duration-300 ease-in-out ${showQuickReplies ? 'py-4 opacity-100 max-h-20 translate-y-0' : 'py-0 opacity-0 max-h-0 translate-y-4 pointer-events-none'}`}>
-          {['chat_topic_products', 'chat_topic_promotions', 'chat_topic_credit'].map((topicKey) => (
-            <button
-              key={topicKey}
-              onClick={async () => {
-                setUploading(true);
-                setShowQuickReplies(false);
-                await sendMessage(t(topicKey), undefined);
-                setUploading(false);
-                if (scrollRef.current) {
-                  setTimeout(() => {
-                    scrollRef.current!.scrollTop = scrollRef.current!.scrollHeight;
-                  }, 100);
-                }
-              }}
-              disabled={uploading}
-              className="whitespace-nowrap px-4 py-2 bg-white dark:bg-slate-800 text-primary-500 text-xs font-bold rounded-full border border-primary-500/20 shadow-sm hover:bg-primary-50 dark:hover:bg-primary-500/10 transition-colors disabled:opacity-50"
-            >
-              {t(topicKey)}
-            </button>
-          ))}
-        </div>
+        <QuickFaqsBar
+          targetRole={customerUserId ? 'admin' : 'user'}
+          onSelectQuickReply={(messageText) => {
+            const replyId = replyToMsg?.id || null;
+            setReplyToMsg(null);
+            void sendMessage(messageText, [], replyId);
+            if (scrollRef.current) {
+              setTimeout(() => {
+                scrollRef.current!.scrollTop = scrollRef.current!.scrollHeight;
+              }, 80);
+            }
+          }}
+        />
       )}
 
       {/* Input Area */}
-      <div className="bg-white dark:bg-[#0F1116] border-t border-slate-200 dark:border-white/5 flex flex-col">
+      <div className="w-full max-w-full min-w-0 bg-white dark:bg-[#0F1116] border-t border-slate-200 dark:border-white/5 flex flex-col flex-shrink-0">
+        {/* Reply Preview Bar */}
+        {replyToMsg && (
+          <div className="w-full min-w-0 px-3 sm:px-4 pt-3 pb-1 flex items-center justify-between gap-2">
+            <div className="flex-1 min-w-0 pl-3 border-l-2 border-primary-500 bg-slate-50 dark:bg-white/[0.04] rounded-r-xl py-1.5 pr-2">
+              <p className="text-[10px] font-black uppercase tracking-wider text-primary-500 truncate">
+                Replying to {getSenderLabel(replyToMsg)}
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                {replyToMsg.content || (replyToMsg.image_url ? '📷 Photo' : '')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReplyToMsg(null)}
+              aria-label="Cancel reply"
+              className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 flex-shrink-0"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
         {imagePreviews.length > 0 && (
-          <div className="p-4 pb-0 flex gap-2 overflow-x-auto no-scrollbar">
+          <div className="w-full min-w-0 p-3 sm:p-4 pb-0 flex gap-2 overflow-x-auto no-scrollbar">
             {imagePreviews.map((preview, index) => (
               <div key={index} className="relative inline-block flex-shrink-0">
                 <img src={preview} alt="Preview" className="h-20 w-20 rounded-lg object-cover border border-slate-200 dark:border-slate-700" />
@@ -543,41 +771,32 @@ export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, o
             ))}
           </div>
         )}
-        <form onSubmit={handleSend} className="p-4">
-          <div className="relative flex items-center gap-2">
-            {shopId === SUPPORT_SHOP_ID && (
-              <button
-                type="button"
-                onClick={() => setShowQuickReplies(p => !p)}
-                className={`p-3 rounded-xl transition-colors ${showQuickReplies ? 'text-primary-500 bg-primary-50 dark:bg-primary-500/10' : 'text-slate-400 hover:text-primary-500 hover:bg-slate-50 dark:hover:bg-white/5'}`}
-                title="Quick Replies"
-              >
-                <MessageSquarePlus size={20} />
-              </button>
-            )}
+        <form onSubmit={handleSend} className="w-full min-w-0 p-3 sm:p-4">
+          <div className="relative flex items-center gap-2 w-full min-w-0">
             <input type="file" accept="image/*" multiple className="hidden" ref={fileInputRef} onChange={handleImageSelect} />
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="p-3 text-slate-400 hover:text-primary-500 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors"
+              title="Attach image (up to 10 MB)"
+              className="p-2.5 sm:p-3 flex-shrink-0 text-slate-400 hover:text-primary-500 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors"
             >
               <ImagePlus size={20} />
             </button>
-            <div className="relative flex-1">
+            <div className="relative flex-1 min-w-0">
               <input
+                ref={textInputRef}
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder="Type a message..."
-                disabled={uploading}
-                className="w-full bg-slate-50 dark:bg-slate-800/50 p-4 pr-14 rounded-2xl border border-slate-200 dark:border-white/5 focus:border-primary-500 outline-none transition-all text-sm font-medium dark:text-white disabled:opacity-50"
+                className="w-full min-w-0 bg-slate-50 dark:bg-slate-800/50 p-3.5 sm:p-4 pr-14 rounded-2xl border border-slate-200 dark:border-white/5 focus:border-primary-500 outline-none transition-all text-sm font-medium dark:text-white"
               />
               <button
                 type="submit"
-                disabled={(!inputValue.trim() && selectedImages.length === 0) || uploading}
+                disabled={!inputValue.trim() && selectedImages.length === 0}
                 className="absolute right-2 top-1/2 -translate-y-1/2 p-2.5 bg-primary-500 text-white rounded-xl shadow-lg shadow-primary-500/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-50 disabled:scale-100 flex items-center justify-center"
               >
-                {uploading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+                <Send size={18} />
               </button>
             </div>
           </div>
@@ -591,6 +810,13 @@ export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, o
           style={{ top: contextMenu.y, left: contextMenu.x }}
           onClick={e => e.stopPropagation()}
         >
+          <button
+            onClick={() => handleStartReply(contextMenu.msg)}
+            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
+          >
+            <Reply size={15} className="text-sky-500" />
+            Reply
+          </button>
           <button
             onClick={() => startEdit(contextMenu.msg)}
             className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
@@ -616,42 +842,99 @@ export const ChatWindow = ({ conversationId, shopId, shopName, customerUserId, o
         </div>
       )}
 
-      {/* Lightbox Modal */}
-      {lightboxImages.length > 0 && (
+      {/* Swipeable / Navigable Image Lightbox Gallery */}
+      {lightboxIndex !== null && galleryItems[lightboxIndex] && createPortal(
         <div
-          className="fixed inset-0 z-[100] bg-black/95 flex items-center justify-center animate-in fade-in duration-200 cursor-pointer"
+          className="fixed inset-0 z-[10002] bg-black/95 flex flex-col items-center justify-center animate-in fade-in duration-200 select-none"
           onClick={closeLightbox}
           onKeyDown={(e) => {
             if (e.key === 'Escape') closeLightbox();
+            if (e.key === 'ArrowRight') nextImage();
+            if (e.key === 'ArrowLeft') prevImage();
+          }}
+          onTouchStart={(e) => {
+            swipeStartX.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            if (swipeStartX.current === null) return;
+            const endX = e.changedTouches[0]?.clientX ?? swipeStartX.current;
+            const diff = swipeStartX.current - endX;
+            swipeStartX.current = null;
+            if (Math.abs(diff) > 40) {
+              if (diff > 0) nextImage();
+              else prevImage();
+            }
           }}
           tabIndex={0}
-          ref={el => el?.focus()}
+          ref={(el) => el?.focus()}
         >
-          <button onClick={closeLightbox} className="absolute top-6 right-6 p-2 text-white/70 hover:text-white bg-white/10 hover:bg-white/20 rounded-full transition-all">
-            <X size={24} />
-          </button>
-          {lightboxImages.length > 1 && (
-            <button onClick={prevImage} className="absolute left-6 top-1/2 -translate-y-1/2 p-3 text-white/70 hover:text-white bg-white/10 hover:bg-white/20 rounded-full transition-all">
-              <ChevronLeft size={32} />
+          {/* Top Bar: Counter, Sender Info & Close */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-0 inset-x-0 p-4 sm:p-6 flex items-center justify-between gap-4 bg-gradient-to-b from-black/70 to-transparent z-10"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-black uppercase tracking-wider text-white truncate">
+                {galleryItems[lightboxIndex].senderLabel}
+              </p>
+              <p className="text-[11px] text-white/60">
+                {format(new Date(galleryItems[lightboxIndex].createdAt), 'MMM d, yyyy • HH:mm')}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 flex-shrink-0">
+              {galleryItems.length > 1 && (
+                <span className="text-xs font-bold tracking-widest text-white/80 bg-white/10 px-3 py-1.5 rounded-full">
+                  {lightboxIndex + 1} / {galleryItems.length}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={closeLightbox}
+                aria-label="Close image viewer"
+                className="p-2 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-full transition-all"
+              >
+                <X size={22} />
+              </button>
+            </div>
+          </div>
+
+          {galleryItems.length > 1 && (
+            <button
+              type="button"
+              onClick={prevImage}
+              aria-label="Previous image"
+              className="hidden sm:flex absolute left-5 top-1/2 -translate-y-1/2 p-3 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-full transition-all z-10"
+            >
+              <ChevronLeft size={28} />
             </button>
           )}
+
           <img
-            src={lightboxImages[lightboxIndex]}
-            alt="Preview fullscreen"
-            className="max-h-[90vh] max-w-[90vw] object-contain select-none cursor-default"
+            src={galleryItems[lightboxIndex].url}
+            alt={`Gallery ${lightboxIndex + 1}`}
+            className="max-h-[84vh] max-w-[94vw] object-contain select-none cursor-default"
             onClick={(e) => e.stopPropagation()}
           />
-          {lightboxImages.length > 1 && (
-            <button onClick={nextImage} className="absolute right-6 top-1/2 -translate-y-1/2 p-3 text-white/70 hover:text-white bg-white/10 hover:bg-white/20 rounded-full transition-all">
-              <ChevronRight size={32} />
+
+          {galleryItems.length > 1 && (
+            <button
+              type="button"
+              onClick={nextImage}
+              aria-label="Next image"
+              className="hidden sm:flex absolute right-5 top-1/2 -translate-y-1/2 p-3 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-full transition-all z-10"
+            >
+              <ChevronRight size={28} />
             </button>
           )}
-          {lightboxImages.length > 1 && (
-            <div className="absolute bottom-8 left-1/2 -translate-x-1/2 text-white/70 text-sm font-medium tracking-widest bg-black/50 px-4 py-2 rounded-full">
-              {lightboxIndex + 1} / {lightboxImages.length}
+
+          {galleryItems.length > 1 && (
+            <div className="sm:hidden absolute bottom-6 left-1/2 -translate-x-1/2 text-[11px] font-bold text-white/60 bg-black/50 px-3.5 py-1.5 rounded-full">
+              Swipe left or right • {lightboxIndex + 1} / {galleryItems.length}
             </div>
           )}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

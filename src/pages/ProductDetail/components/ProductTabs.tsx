@@ -77,7 +77,7 @@ export const ProductTabs = ({
                       e.stopPropagation();
                       setIsDescriptionExpanded(!isDescriptionExpanded);
                     }}
-                    className="mb-6 px-8 py-3 text-[9px] font-black uppercase tracking-[0.2em] text-white bg-slate-900 dark:bg-white dark:text-slate-900 rounded-full shadow-2xl hover:scale-110 active:scale-95 transition-all flex items-center gap-2 group"
+                    className="mb-6 px-5 sm:px-8 py-2.5 sm:py-3 text-[10px] sm:text-xs font-black uppercase tracking-wider sm:tracking-[0.2em] text-white bg-slate-900 dark:bg-white dark:text-slate-900 rounded-full shadow-2xl hover:scale-105 active:scale-95 transition-all flex items-center gap-2 group whitespace-nowrap"
                   >
                     {isDescriptionExpanded ? (
                       <>Retract <ChevronUp size={14} className="group-hover:-translate-y-1 transition-transform" /></>
@@ -141,7 +141,7 @@ export const ProductTabs = ({
 
               <button
                 onClick={() => setShowReviewModal(true)}
-                className="w-full py-4 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl text-[9px] font-black uppercase tracking-[0.2em] hover:scale-[1.02] active:scale-0.98 transition-all flex items-center justify-center gap-2 shadow-xl"
+                className="w-full px-4 py-3 sm:py-3.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-wider sm:tracking-[0.2em] hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-2 shadow-xl whitespace-nowrap"
               >
                 <MessageSquare size={16} /> Submit Commendation
               </button>

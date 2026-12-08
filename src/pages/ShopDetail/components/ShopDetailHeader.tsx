@@ -113,7 +113,7 @@ export const ShopDetailHeader = ({
              {!isOwner && (
                <button 
                  onClick={onMessage}
-                 className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-white/10 backdrop-blur-md border border-white/20 text-white rounded-2xl font-black uppercase tracking-[0.1em] text-[10px] sm:text-xs hover:bg-white hover:text-slate-900 transition-all active:scale-95 shadow-xl"
+                 className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3.5 bg-white/10 backdrop-blur-md border border-white/20 text-white rounded-2xl font-black uppercase tracking-wider text-[10px] sm:text-xs hover:bg-white hover:text-slate-900 transition-all active:scale-95 shadow-xl whitespace-nowrap"
                >
                  <MessageCircle size={18} />
                  <span className="hidden sm:inline">Message</span>

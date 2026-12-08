@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '../../../../lib/supabase';
 import { useAuthStore } from '../../../../store/useAuthStore';
 import { toast } from 'sonner';
@@ -294,7 +294,7 @@ const BuyQuotaModal = ({
         initial={{ opacity: 0, scale: 0.95, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 10 }}
-        className="bg-white dark:bg-slate-900 w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+        className="bg-white dark:bg-slate-900 w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col min-h-0"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -332,7 +332,7 @@ const BuyQuotaModal = ({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6 bg-slate-50/50 dark:bg-slate-900">
+        <div className="flex-1 min-h-0 overflow-y-auto p-6 bg-slate-50/50 dark:bg-slate-900">
 
           {tab === 'packages' && (
             loadingPkgs ? (
@@ -444,7 +444,7 @@ const BuyQuotaModal = ({
                 </div>
 
                 {/* Categories */}
-                <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col h-full max-h-[400px]">
+                <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col min-h-0 max-h-[400px]">
                   <div className="flex justify-between items-center mb-3 flex-shrink-0">
                     <label className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-widest flex items-center gap-2">
                       <CheckSquare size={14} className="text-blue-500" /> Unlock Categories
@@ -468,7 +468,7 @@ const BuyQuotaModal = ({
                     </button>
                   </div>
 
-                  <div className="overflow-y-auto pr-2 space-y-2 flex-1">
+                  <div className="flex-1 min-h-0 overflow-y-auto pr-2 space-y-2">
                     {filteredCategories.length === 0 ? (
                       <div className="text-center py-6 text-slate-400 text-xs font-bold">No categories found</div>
                     ) : (

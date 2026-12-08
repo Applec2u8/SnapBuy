@@ -106,15 +106,37 @@
     background: transparent;
   }
 
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
   html, body {
     max-width: 100%;
     overflow-x: clip;
+    font-family: 'Inter', 'Noto Sans Thai', 'Noto Sans Lao', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   body {
     @apply bg-background text-foreground transition-colors duration-300;
     font-feature-settings: "rlig" 1, "calt" 1;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: 'Inter', 'Noto Sans Thai', 'Noto Sans Lao', system-ui, -apple-system, sans-serif;
+    line-height: 1.55;
+  }
+
+  button,
+  input,
+  textarea,
+  select,
+  [data-sonner-toaster],
+  [data-sonner-toast] {
+    font-family: 'Inter', 'Noto Sans Thai', 'Noto Sans Lao', system-ui, -apple-system, sans-serif;
   }
 
   input,
@@ -345,8 +367,8 @@ html:not(.dark) .hover\:bg-amber-500\/10:hover  { background-color: hsl(37 92% 8
   .responsive-table tr {
     display: block;
     margin-bottom: 1rem;
-    background-color: var(--card-bg, rgba(255, 255, 255, 0.05));
-    border: 1px solid rgba(148, 163, 184, 0.2);
+    background-color: hsl(var(--card));
+    border: 1px solid hsl(var(--border));
     border-radius: 1rem;
     padding: 0.5rem;
   }

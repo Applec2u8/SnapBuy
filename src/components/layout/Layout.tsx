@@ -32,7 +32,7 @@ const Layout = ({ children }: LayoutProps) => {
       <div className={`sticky top-0 left-0 right-0 z-[70] w-full ${isVendorPage || isAdminPage ? 'hidden' : ''}`}>
         <Navbar />
       </div>
-      <main className={`flex-grow flex flex-col w-full ${(isVendorPage || isAdminPage || isProfilePage || isProfileEditPage || isSettingsPage || isMessagesPage) ? 'p-0' : 'px-4 pt-6 pb-20 sm:pt-10 sm:pb-12'} ${isMessagesPage ? 'h-[calc(100vh-64px)] overflow-hidden' : ''}`}>
+      <main className={`flex-grow flex flex-col w-full ${(isVendorPage || isAdminPage || isMessagesPage) ? 'p-0' : (isProfilePage || isProfileEditPage || isSettingsPage) ? 'p-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0' : 'px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:pt-10 sm:pb-12'} ${isMessagesPage ? 'h-[calc(100vh-64px)] overflow-hidden' : ''}`}>
         {children}
       </main>
       <div className={(isVendorPage || isAdminPage || isMessagesPage) ? 'hidden' : (isProfilePage ? 'hidden sm:block' : '')}>

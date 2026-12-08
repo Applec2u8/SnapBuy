@@ -390,7 +390,7 @@ const BulkBoost = () => {
         </div>
         <button
           onClick={() => setShowMobileConfig(true)}
-          className="px-6 py-3.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg flex items-center gap-2 hover:bg-primary-500 dark:hover:bg-primary-500 hover:text-white transition-all"
+          className="px-4 sm:px-6 py-2.5 sm:py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl font-black text-[11px] sm:text-xs uppercase tracking-wider sm:tracking-widest shadow-lg flex items-center gap-2 hover:bg-primary-500 dark:hover:bg-primary-500 hover:text-white transition-all whitespace-nowrap"
         >
           {t('vendor_boost_configure') || 'Configure'} ({selectedCount})
         </button>

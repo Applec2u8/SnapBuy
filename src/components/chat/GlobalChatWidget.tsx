@@ -144,7 +144,7 @@ export const GlobalChatWidget = () => {
       </div>
 
       {/* Speed Dial FAB */}
-      <div className={`fixed bottom-6 right-6 z-[87] flex flex-col items-end gap-3 transition-all duration-300 ${isOpen || isHiddenByEvent ? 'opacity-0 scale-50 pointer-events-none' : 'opacity-100 scale-100'}`}>
+      <div className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-6 right-4 md:right-6 z-[95] flex flex-col items-end gap-3 transition-all duration-300 ${isOpen || isHiddenByEvent ? 'opacity-0 scale-50 pointer-events-none' : 'opacity-100 scale-100'}`}>
         {/* Speed dial options */}
         <div className={`flex flex-col items-end gap-2 transition-all duration-200 ${speedDialOpen ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'}`}>
           <button

@@ -7,6 +7,9 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['"Inter"', '"Noto Sans Thai"', '"Noto Sans Lao"', 'system-ui', '-apple-system', 'sans-serif'],
+      },
       colors: {
         border: {
           DEFAULT: "hsl(var(--border))",

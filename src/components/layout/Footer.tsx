@@ -20,7 +20,7 @@ const Footer = () => {
   const { t, i18n } = useTranslation();
 
   return (
-    <footer className="bg-white dark:bg-slate-900 border-t border-border pt-16 pb-8 mt-auto">
+    <footer className="bg-white dark:bg-slate-900 border-t border-border pt-12 sm:pt-16 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8 mt-auto">
       <div className="max-w-7xl mx-auto px-4">
         {/* Features Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-16 pb-16 border-b border-border/50">
@@ -139,14 +139,14 @@ const Footer = () => {
             <div>
               <h4 className="font-bold text-lg mb-6">{t('footer_contact_us')}</h4>
               <ul className="space-y-4">
-                <li className="flex gap-4">
+                <li className="flex items-start gap-4">
                   <MapPin className="text-primary-500 flex-shrink-0" size={20} />
-                  <span className="text-sm text-muted-foreground">123 Commerce St, Digital City, DC 12345</span>
+                  <span className="text-sm text-muted-foreground">849 E Commerce St, San Antonio, TX 78205 United States</span>
                 </li>
-                <li className="flex gap-4">
+                {/* <li className="flex gap-4">
                   <Phone className="text-primary-500 flex-shrink-0" size={20} />
                   <span className="text-sm text-muted-foreground">+1 234 567 890</span>
-                </li>
+                </li> */}
                 <li className="flex gap-4">
                   <Mail className="text-primary-500 flex-shrink-0" size={20} />
                   <span className="text-sm text-muted-foreground">support.snapbuys@gmail.com</span>
@@ -161,9 +161,9 @@ const Footer = () => {
                 <input
                   type="email"
                   placeholder="Email address"
-                  className="w-full bg-secondary/50 dark:bg-slate-800 border border-transparent focus:border-primary-500 rounded-xl py-3 px-4 text-sm outline-none transition-all"
+                  className="w-full bg-secondary/50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-primary-500 rounded-xl py-2.5 sm:py-3 pl-4 pr-28 text-sm text-slate-900 dark:text-white outline-none transition-all"
                 />
-                <button className="absolute right-2 top-1.5 bottom-1.5 px-4 bg-primary-500 text-white rounded-lg text-xs font-bold hover:bg-primary-600 transition-all shadow-lg shadow-primary-500/20">
+                <button className="absolute right-1.5 top-1.5 bottom-1.5 px-3 sm:px-4 bg-primary-500 text-white rounded-lg text-xs font-bold hover:bg-primary-600 transition-all shadow-lg shadow-primary-500/20 whitespace-nowrap">
                   {t('footer_subscribe')}
                 </button>
               </div>

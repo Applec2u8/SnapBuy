@@ -33,6 +33,7 @@ import { NotificationDropdown } from './components/NotificationDropdown.tsx';
 import { ActivityLogManagement } from './views/ActivityLogs/ActivityLogManagement.tsx';
 import { SupportManagement } from './views/Support/SupportManagement.tsx';
 import { AdminMessages } from './views/Support/AdminMessages.tsx';
+import { QuickRepliesManagement } from './views/Support/QuickRepliesManagement.tsx';
 import { WalletManagement } from './views/Wallets/WalletManagement.tsx';
 import { SiteSettings } from './views/Settings/SiteSettings.tsx';
 import { StoreQuotas } from './views/StoreQuotas/StoreQuotas.tsx';
@@ -43,7 +44,7 @@ import { Activity, Wallet, SlidersHorizontal, MessageCircle, Database, Book, Zap
 import { useAdminSupportNotification } from './hooks/useAdminSupportNotification';
 
 const ADMIN_DASHBOARD_STORAGE_PREFIX = 'admin-dashboard-state';
-const adminTabKeys = ['dashboard', 'users', 'op_users', 'shops', 'products', 'payments', 'database', 'logs', 'support', 'admin_messages', 'wallets', 'site_config', 'store_quotas', 'simulation_jobs', 'manuals'] as const;
+const adminTabKeys = ['dashboard', 'users', 'op_users', 'shops', 'products', 'payments', 'database', 'logs', 'support', 'admin_messages', 'quick_replies', 'wallets', 'site_config', 'store_quotas', 'simulation_jobs', 'manuals'] as const;
 
 type AdminTab = (typeof adminTabKeys)[number];
 
@@ -53,7 +54,7 @@ const getAdminPageStorageKey = (key: string) => {
 };
 
 const Admin = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<AdminTab>(() => {
     if (typeof window === 'undefined') return 'dashboard';
 
@@ -163,22 +164,23 @@ const Admin = () => {
     shops: { id: 'shops', label: t('admin_shops'), icon: Store },
     products: { id: 'products', label: t('admin_products'), icon: Package },
     payments: { id: 'payments', label: t('admin_payments'), icon: CreditCard },
-    store_quotas: { id: 'store_quotas', label: 'Store Quotas', icon: Ticket },
-    wallets: { id: 'wallets', label: 'Wallet Top-up', icon: Wallet },
-    logs: { id: 'logs', label: 'Activity Logs', icon: Activity },
-    support: { id: 'support', label: 'Channels', icon: MessageSquare },
-    admin_messages: { id: 'admin_messages', label: 'Support Messages', icon: MessageCircle },
-    site_config: { id: 'site_config', label: 'Site Config', icon: SlidersHorizontal },
-    database: { id: 'database', label: 'Database', icon: Database },
-    simulation_jobs: { id: 'simulation_jobs', label: 'BUY JOBS', icon: Zap },
-    manuals: { id: 'manuals', label: 'User Manual', icon: Book },
+    store_quotas: { id: 'store_quotas', label: t('admin_store_quotas'), icon: Ticket },
+    wallets: { id: 'wallets', label: t('admin_wallets'), icon: Wallet },
+    logs: { id: 'logs', label: t('admin_logs'), icon: Activity },
+    support: { id: 'support', label: t('admin_support'), icon: MessageSquare },
+    admin_messages: { id: 'admin_messages', label: t('admin_admin_messages'), icon: MessageCircle },
+    quick_replies: { id: 'quick_replies', label: t('admin_quick_replies'), icon: Zap },
+    site_config: { id: 'site_config', label: t('admin_site_config'), icon: SlidersHorizontal },
+    database: { id: 'database', label: t('admin_database'), icon: Database },
+    simulation_jobs: { id: 'simulation_jobs', label: t('admin_simulation_jobs'), icon: Zap },
+    manuals: { id: 'manuals', label: t('admin_manuals'), icon: Book },
   } as const;
 
   const groups = [
-    { id: 'grp_users', label: 'Users', items: ['users', 'op_users'], icon: Users },
-    { id: 'grp_shops', label: 'Shops', items: ['shops', 'products', 'simulation_jobs'], icon: Store },
-    { id: 'grp_payments', label: 'Payments', items: ['payments', 'wallets', 'store_quotas'], icon: CreditCard },
-    { id: 'grp_support', label: 'Support', items: ['logs', 'support', 'site_config', 'manuals'], icon: Activity },
+    { id: 'grp_users', label: t('admin_grp_users'), items: ['users', 'op_users'], icon: Users },
+    { id: 'grp_shops', label: t('admin_grp_shops'), items: ['shops', 'products', 'simulation_jobs'], icon: Store },
+    { id: 'grp_payments', label: t('admin_grp_payments'), items: ['payments', 'wallets', 'store_quotas'], icon: CreditCard },
+    { id: 'grp_support', label: t('admin_grp_support'), items: ['logs', 'support', 'quick_replies', 'site_config', 'manuals'], icon: Activity },
   ];
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
@@ -491,6 +493,26 @@ const Admin = () => {
               </AnimatePresence>
             </div>
 
+            {/* Language Switcher (Synced with Storefront) */}
+            <div className="flex items-center gap-2 border-r border-slate-200 dark:border-slate-800 pr-3 sm:pr-4">
+              <button
+                type="button"
+                onClick={() => i18n.changeLanguage('th')}
+                className={`transition-all rounded-sm overflow-hidden border-2 ${i18n.language?.startsWith('th') ? 'border-primary-500 opacity-100 scale-110' : 'border-transparent opacity-40 hover:opacity-80'}`}
+                title="ภาษาไทย"
+              >
+                <img src="https://flagcdn.com/w40/th.png" alt="TH" className="w-5 h-3.5 object-cover block" />
+              </button>
+              <button
+                type="button"
+                onClick={() => i18n.changeLanguage('en')}
+                className={`transition-all rounded-sm overflow-hidden border-2 ${!i18n.language?.startsWith('th') ? 'border-primary-500 opacity-100 scale-110' : 'border-transparent opacity-40 hover:opacity-80'}`}
+                title="English"
+              >
+                <img src="https://flagcdn.com/w40/us.png" alt="EN" className="w-5 h-3.5 object-cover block" />
+              </button>
+            </div>
+
             {/* Refresh Button */}
             <button
               onClick={refreshData}
@@ -597,6 +619,7 @@ const Admin = () => {
                     {activeTab === 'logs' && <ActivityLogManagement />}
                     {activeTab === 'support' && <SupportManagement />}
                     {activeTab === 'admin_messages' && <AdminMessages />}
+                    {activeTab === 'quick_replies' && <QuickRepliesManagement />}
                     {activeTab === 'wallets' && (
                       <WalletManagement
                         users={users}

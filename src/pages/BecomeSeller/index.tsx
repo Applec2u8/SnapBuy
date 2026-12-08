@@ -17,7 +17,7 @@ const BecomeSeller = () => {
   } = useBecomeSeller();
 
   return (
-    <div className="max-w-4xl mx-auto py-12 space-y-12 animate-fade-in px-4">
+    <div className="max-w-4xl mx-auto py-4 sm:py-10 space-y-5 sm:space-y-10 animate-fade-in px-3 sm:px-4">
       <BecomeSellerHeader shopsCount={shops.length} />
       <BenefitGrid />
       <CreateShopForm 

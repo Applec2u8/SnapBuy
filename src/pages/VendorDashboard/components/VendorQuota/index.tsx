@@ -631,7 +631,7 @@ const VendorQuota = ({ setShowImportModal, canShowImportButton = false }: { setS
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+              className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col min-h-0"
               onClick={e => e.stopPropagation()}
             >
               <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex-shrink-0 flex items-center justify-between">
@@ -646,7 +646,7 @@ const VendorQuota = ({ setShowImportModal, canShowImportButton = false }: { setS
                 </div>
               </div>
 
-              <div className="p-6 overflow-y-auto max-h-[50vh] space-y-2">
+              <div className="p-6 flex-1 min-h-0 overflow-y-auto space-y-2">
                 <button
                   onClick={() => {
                     const maxAllowed = Math.max(0, effectiveCategoryLimit - shopCats.length);

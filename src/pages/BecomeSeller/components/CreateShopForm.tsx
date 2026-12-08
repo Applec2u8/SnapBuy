@@ -84,11 +84,12 @@ export const CreateShopForm = ({
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-primary-500 text-white py-5 rounded-xl font-black uppercase tracking-widest transition-all shadow-xl shadow-primary-500/20 flex items-center justify-center gap-3 hover:scale-[1.02] active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed"
+          className="w-full min-w-0 bg-primary-500 hover:bg-primary-600 text-white px-4 sm:px-6 py-3.5 sm:py-4 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider sm:tracking-widest transition-all shadow-xl shadow-primary-500/20 flex items-center justify-center gap-2 sm:gap-3 hover:scale-[1.01] active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed"
         >
-          {loading ? <Loader2 className="animate-spin" size={24} /> : (
+          {loading ? <Loader2 className="animate-spin shrink-0" size={20} /> : (
             <>
-              {shopsCount > 0 ? 'Create Another Shop' : 'Create My Shop'} <ArrowRight size={20} />
+              <span className="truncate">{shopsCount > 0 ? 'Create Another Shop' : 'Create My Shop'}</span>
+              <ArrowRight size={18} className="shrink-0" />
             </>
           )}
         </button>

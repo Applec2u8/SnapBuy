@@ -2,6 +2,34 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { toast } from 'sonner';
+import {
+  enqueueChatSend,
+  retryChatSend,
+  discardPendingChatSend,
+  getPendingJobsForConversation,
+  subscribeChatSendQueue,
+  resumePendingChatJobs,
+  MAX_CHAT_IMAGE_BYTES,
+  type PendingChatJob,
+} from '../services/chatSendQueue';
+
+function jobToOptimisticMessage(job: PendingChatJob) {
+  const previewUrls = (job.files || []).map((f) => URL.createObjectURL(f));
+  return {
+    id: job.tempId,
+    conversation_id: job.conversationId,
+    sender_id: job.senderId,
+    content: job.content,
+    image_url: previewUrls.length > 0 ? previewUrls.join(',') : null,
+    reply_to_id: job.replyToId,
+    created_at: job.createdAt,
+    is_read: false,
+    is_deleted: false,
+    is_edited: false,
+    _status: job.status,
+    _error: job.errorMessage,
+  };
+}
 
 export const useChat = (conversationId?: string, _shopId?: string) => {
   const { user } = useAuthStore();
@@ -19,7 +47,6 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
   const getOrCreateConversation = useCallback(async (targetShopId: string) => {
     if (!user) return null;
     try {
-      // Check for existing conversation
       const { data: existing } = await supabase
         .from('conversations')
         .select('id')
@@ -32,7 +59,6 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
         return existing.id;
       }
 
-      // Create new
       const { data: created, error: createError } = await supabase
         .from('conversations')
         .insert([{ user_id: user.id, shop_id: targetShopId }])
@@ -63,20 +89,28 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
     }
   }, [user]);
 
-  // Fetch messages
+  // Fetch messages + merge any pending IndexedDB jobs
   const fetchMessages = useCallback(async (convId: string) => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('messages')
-        .select('*')
-        .eq('conversation_id', convId)
-        .order('created_at', { ascending: true });
+      const [{ data, error }, pendingJobs] = await Promise.all([
+        supabase
+          .from('messages')
+          .select('*')
+          .eq('conversation_id', convId)
+          .order('created_at', { ascending: true }),
+        getPendingJobsForConversation(convId),
+      ]);
 
       if (error) throw error;
-      setMessages(data || []);
-      
-      // Mark messages as read
+      const serverMessages = data || [];
+      const optimisticPending = pendingJobs.map(jobToOptimisticMessage);
+      setMessages([...serverMessages, ...optimisticPending]);
+
+      if (pendingJobs.some((j) => j.status === 'sending')) {
+        void resumePendingChatJobs();
+      }
+
       await markAsRead(convId);
     } catch (error: any) {
       console.error('Error fetching messages:', error);
@@ -85,12 +119,16 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
     }
   }, [markAsRead]);
 
-  // Upload image
+  // Upload image (kept for compatibility, 10MB limit)
   const uploadImage = async (file: File) => {
     if (!user) return null;
+    if (file.size > MAX_CHAT_IMAGE_BYTES) {
+      toast.error(`${file.name} exceeds the 10 MB limit.`);
+      return null;
+    }
     try {
       const fileExt = file.name.split('.').pop();
-      const fileName = `${Math.random()}.${fileExt}`;
+      const fileName = `${Date.now()}-${Math.random()}.${fileExt}`;
       const filePath = `${user.id}/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
@@ -111,40 +149,34 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
     }
   };
 
-  // Send message
-  const sendMessage = async (content: string, imageUrl?: string) => {
-    if (!user || !activeConversationId || (!content.trim() && !imageUrl)) return;
+  // Instant optimistic send via background queue
+  const sendMessage = async (
+    content: string,
+    filesOrImageUrl?: File[] | string,
+    replyToId?: string | null
+  ) => {
+    if (!user || !activeConversationId) return;
+    const files = Array.isArray(filesOrImageUrl) ? filesOrImageUrl : [];
+    if (!content.trim() && files.length === 0) return;
 
-    try {
-      const { error } = await supabase
-        .from('messages')
-        .insert([
-          {
-            conversation_id: activeConversationId,
-            sender_id: user.id,
-            content: content.trim() || '', // Send empty string instead of null to fix not-null constraint
-            image_url: imageUrl || null
-          }
-        ]);
-
-      if (error) throw error;
-
-      // Update last message in conversation
-      await supabase
-        .from('conversations')
-        .update({ 
-          last_message: content.trim(),
-          last_message_at: new Date().toISOString()
-        })
-        .eq('id', activeConversationId);
-
-    } catch (error: any) {
-      toast.error('Failed to send message');
-      console.error(error);
-    }
+    await enqueueChatSend({
+      conversationId: activeConversationId,
+      senderId: user.id,
+      content: content.trim(),
+      files,
+      replyToId: replyToId || null,
+    });
   };
 
-  // Soft-delete messages (mark as deleted, don't remove from DB)
+  const retrySend = useCallback(async (tempId: string) => {
+    await retryChatSend(tempId);
+  }, []);
+
+  const discardPendingSend = useCallback(async (tempId: string) => {
+    await discardPendingChatSend(tempId);
+  }, []);
+
+  // Soft-delete messages
   const deleteMessages = async (ids: string[]) => {
     if (!user || ids.length === 0) return;
     try {
@@ -161,10 +193,11 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
         return;
       }
 
-      setMessages(prev => prev.map(m => ids.includes(m.id)
-        ? { ...m, is_deleted: true, content: '', image_url: null }
-        : m
-      ));
+      setMessages((prev) =>
+        prev.map((m) =>
+          ids.includes(m.id) ? { ...m, is_deleted: true, content: '', image_url: null } : m
+        )
+      );
       toast.success(ids.length > 1 ? `${ids.length} messages deleted` : 'Message deleted');
     } catch (error: any) {
       toast.error('Failed to delete message');
@@ -189,12 +222,51 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
         return;
       }
 
-      setMessages(prev => prev.map(m => m.id === id ? { ...m, content: newContent.trim(), is_edited: true } : m));
+      setMessages((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, content: newContent.trim(), is_edited: true } : m))
+      );
     } catch (error: any) {
       toast.error('Failed to edit message');
       console.error(error);
     }
   };
+
+  // Subscribe to background send queue events
+  useEffect(() => {
+    if (!activeConversationId) return;
+
+    return subscribeChatSendQueue((event) => {
+      if (event.type === 'added') {
+        if (event.job.conversationId !== activeConversationId) return;
+        const optimistic = jobToOptimisticMessage(event.job);
+        setMessages((prev) => (prev.some((m) => m.id === optimistic.id) ? prev : [...prev, optimistic]));
+      } else if (event.type === 'updated') {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === event.tempId
+              ? { ...m, _status: event.status, _error: event.errorMessage }
+              : m
+          )
+        );
+      } else if (event.type === 'completed') {
+        if (event.conversationId !== activeConversationId) return;
+        const persisted = event.message;
+        setMessages((prev) => {
+          const alreadyHasPersisted = prev.some((m) => m.id === persisted.id);
+          if (alreadyHasPersisted) {
+            return prev.filter((m) => m.id !== event.tempId);
+          }
+          const hasTemp = prev.some((m) => m.id === event.tempId);
+          if (hasTemp) {
+            return prev.map((m) => (m.id === event.tempId ? persisted : m));
+          }
+          return [...prev, persisted];
+        });
+      } else if (event.type === 'removed') {
+        setMessages((prev) => prev.filter((m) => m.id !== event.tempId));
+      }
+    });
+  }, [activeConversationId]);
 
   // Setup real-time subscription
   useEffect(() => {
@@ -204,19 +276,29 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
 
     const subscription = supabase
       .channel(`chat:${activeConversationId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeConversationId}` },
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeConversationId}` },
         async (payload) => {
-          setMessages((prev) => [...prev, payload.new]);
+          setMessages((prev) => (prev.some((m) => m.id === payload.new.id) ? prev : [...prev, payload.new]));
           if (payload.new.sender_id !== user?.id) {
             await markAsRead(activeConversationId);
           }
         }
       )
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeConversationId}` },
-        (payload) => { setMessages((prev) => prev.map(m => m.id === payload.new.id ? payload.new : m)); }
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeConversationId}` },
+        (payload) => {
+          setMessages((prev) => prev.map((m) => (m.id === payload.new.id ? payload.new : m)));
+        }
       )
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeConversationId}` },
-        (payload) => { setMessages((prev) => prev.filter(m => m.id !== payload.old.id)); }
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeConversationId}` },
+        (payload) => {
+          setMessages((prev) => prev.filter((m) => m.id !== payload.old.id));
+        }
       )
       .subscribe();
 
@@ -229,10 +311,12 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
     messages,
     loading,
     sendMessage,
+    retrySend,
+    discardPendingSend,
     deleteMessages,
     editMessage,
     uploadImage,
     getOrCreateConversation,
-    activeConversationId
+    activeConversationId,
   };
 };

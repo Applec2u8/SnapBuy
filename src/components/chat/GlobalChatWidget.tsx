@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { MessageCircle, X, Headphones, Inbox } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { ChatConversationList } from './ChatConversationList';
@@ -13,6 +13,7 @@ type DrawerView = 'list' | 'support' | 'chat';
 export const GlobalChatWidget = () => {
   const { user } = useAuthStore();
   const location = useLocation();
+  const navigate = useNavigate();
   const isAdminPage = location.pathname.startsWith('/admin');
   const isVendorPage = location.pathname.startsWith('/vendor');
 
@@ -22,6 +23,21 @@ export const GlobalChatWidget = () => {
   const [view, setView] = useState<DrawerView>('list');
   const [selectedConversation, setSelectedConversation] = useState<any>(null);
   const [isHiddenByEvent, setIsHiddenByEvent] = useState(false);
+
+  const openDrawer = useCallback((v: DrawerView) => {
+    setSpeedDialOpen(false);
+    if (window.innerWidth < 768) {
+      setIsOpen(false);
+      if (v === 'support') {
+        navigate('/messages', { state: { openSupport: true } });
+      } else {
+        navigate('/messages');
+      }
+      return;
+    }
+    setView(v);
+    setIsOpen(true);
+  }, [navigate]);
 
   useEffect(() => {
     setMounted(true);
@@ -35,13 +51,7 @@ export const GlobalChatWidget = () => {
       window.removeEventListener('toggle-global-chat', handler);
       window.removeEventListener('open-support-chat', openSupportHandler);
     };
-  }, []);
-
-  const openDrawer = (v: DrawerView) => {
-    setView(v);
-    setIsOpen(true);
-    setSpeedDialOpen(false);
-  };
+  }, [openDrawer]);
 
   const closeDrawer = () => {
     setIsOpen(false);

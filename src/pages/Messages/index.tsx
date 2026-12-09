@@ -6,7 +6,7 @@ import { ChatWindow } from '../Chat/components/ChatWindow';
 import { Store, MessageCircle, ChevronRight, Loader2, ArrowLeft, Pin, Archive, Headphones } from 'lucide-react';
 import { format } from 'date-fns';
 import { motion } from 'framer-motion';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { isConversationPinned, isConversationArchived } from '../../components/chat/conversationUtils';
 import { ConversationActionMenu } from '../../components/chat/ConversationActionMenu';
@@ -20,6 +20,7 @@ const SUPPORT_SHOP_ID = '00000000-0000-0000-0000-000000000000';
 const UserMessages = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, shop } = useAuthStore();
   const [conversations, setConversations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -156,7 +157,7 @@ const UserMessages = () => {
     getDisplayName: (c) => c.shop?.name || 'Shop',
   });
 
-  const handleOpenSupportChat = async () => {
+  const handleOpenSupportChat = useCallback(async () => {
     if (!user || openingSupport) return;
     const existingLocal = conversations.find((c) => c.shop_id === SUPPORT_SHOP_ID);
     if (existingLocal) {
@@ -199,7 +200,18 @@ const UserMessages = () => {
     } finally {
       setOpeningSupport(false);
     }
-  };
+  }, [user, openingSupport, conversations]);
+
+  useEffect(() => {
+    const state = location.state as { openSupport?: boolean } | null;
+    const params = new URLSearchParams(location.search);
+    const shouldOpenSupport = Boolean(state?.openSupport) || params.get('support') === '1';
+
+    if (shouldOpenSupport && user && !loading) {
+      navigate('/messages', { replace: true, state: {} });
+      void handleOpenSupportChat();
+    }
+  }, [location.state, location.search, user, loading, navigate, handleOpenSupportChat]);
 
   if (loading) {
     return (

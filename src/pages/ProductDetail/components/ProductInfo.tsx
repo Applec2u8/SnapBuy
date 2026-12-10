@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Star, Eye, Plus, Minus, ShoppingCart, ChevronRight, Store, AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useFormatCurrency } from '../../../store/useCurrencyStore';
 
 interface ProductInfoProps {
   product: any;
@@ -26,6 +27,7 @@ export const ProductInfo = ({
   isOwnProduct
 }: ProductInfoProps) => {
   useTranslation();
+  const { formatCurrency } = useFormatCurrency();
 
   return (
     <div className="space-y-5 lg:sticky lg:top-24 min-w-0">
@@ -82,10 +84,10 @@ export const ProductInfo = ({
               <div className="flex flex-col gap-1">
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   <p className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tighter leading-none">
-                    ${(selectedVariant.price_override ? parseFloat(selectedVariant.price_override) : parseFloat(product.price)).toLocaleString()}
+                    {formatCurrency(selectedVariant.price_override ? parseFloat(selectedVariant.price_override) : parseFloat(product.price))}
                   </p>
                   {selectedVariant.price_override && parseFloat(selectedVariant.price_override) < parseFloat(product.price) && (
-                    <p className="text-sm sm:text-base font-bold text-slate-400 line-through decoration-primary-500/50">${parseFloat(product.price).toLocaleString()}</p>
+                    <p className="text-sm sm:text-base font-bold text-slate-400 line-through decoration-primary-500/50">{formatCurrency(parseFloat(product.price))}</p>
                   )}
                 </div>
               </div>
@@ -95,7 +97,7 @@ export const ProductInfo = ({
               <div className="space-y-0.5">
                 <p className="text-[10px] sm:text-xs font-black text-primary-500 uppercase tracking-[0.3em]">Starting Price</p>
                 <p className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tighter leading-none">
-                  ${parseFloat(product.price).toLocaleString()}
+                  {formatCurrency(parseFloat(product.price))}
                 </p>
               </div>
               {product.product_variants?.length > 0 && (

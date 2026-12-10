@@ -37,14 +37,15 @@ import { QuickRepliesManagement } from './views/Support/QuickRepliesManagement.t
 import { WalletManagement } from './views/Wallets/WalletManagement.tsx';
 import { SiteSettings } from './views/Settings/SiteSettings.tsx';
 import { StoreQuotas } from './views/StoreQuotas/StoreQuotas.tsx';
+import { CurrencyManagement } from './views/Currency/CurrencyManagement.tsx';
 import { DatabaseDashboard } from './views/Database/DatabaseDashboard.tsx';
 import { BotSimulations } from './views/BotSimulations/BotSimulations.tsx';
 import { ManualManagement } from './views/Manuals/ManualManagement.tsx';
-import { Activity, Wallet, SlidersHorizontal, MessageCircle, Database, Book, Zap } from 'lucide-react';
+import { Activity, Wallet, SlidersHorizontal, MessageCircle, Database, Book, Zap, Coins } from 'lucide-react';
 import { useAdminSupportNotification } from './hooks/useAdminSupportNotification';
 
 const ADMIN_DASHBOARD_STORAGE_PREFIX = 'admin-dashboard-state';
-const adminTabKeys = ['dashboard', 'users', 'op_users', 'shops', 'products', 'payments', 'database', 'logs', 'support', 'admin_messages', 'quick_replies', 'wallets', 'site_config', 'store_quotas', 'simulation_jobs', 'manuals'] as const;
+const adminTabKeys = ['dashboard', 'users', 'op_users', 'shops', 'products', 'payments', 'database', 'logs', 'support', 'admin_messages', 'quick_replies', 'wallets', 'currency', 'site_config', 'store_quotas', 'simulation_jobs', 'manuals'] as const;
 
 type AdminTab = (typeof adminTabKeys)[number];
 
@@ -166,6 +167,7 @@ const Admin = () => {
     payments: { id: 'payments', label: t('admin_payments'), icon: CreditCard },
     store_quotas: { id: 'store_quotas', label: t('admin_store_quotas'), icon: Ticket },
     wallets: { id: 'wallets', label: t('admin_wallets'), icon: Wallet },
+    currency: { id: 'currency', label: t('admin_currency'), icon: Coins },
     logs: { id: 'logs', label: t('admin_logs'), icon: Activity },
     support: { id: 'support', label: t('admin_support'), icon: MessageSquare },
     admin_messages: { id: 'admin_messages', label: t('admin_admin_messages'), icon: MessageCircle },
@@ -179,7 +181,7 @@ const Admin = () => {
   const groups = [
     { id: 'grp_users', label: t('admin_grp_users'), items: ['users', 'op_users'], icon: Users },
     { id: 'grp_shops', label: t('admin_grp_shops'), items: ['shops', 'products', 'simulation_jobs'], icon: Store },
-    { id: 'grp_payments', label: t('admin_grp_payments'), items: ['payments', 'wallets', 'store_quotas'], icon: CreditCard },
+    { id: 'grp_payments', label: t('admin_grp_payments'), items: ['payments', 'wallets', 'store_quotas', 'currency'], icon: CreditCard },
     { id: 'grp_support', label: t('admin_grp_support'), items: ['logs', 'support', 'quick_replies', 'site_config', 'manuals'], icon: Activity },
   ];
 
@@ -607,6 +609,7 @@ const Admin = () => {
                       />
                     )}
                     {activeTab === 'store_quotas' && <StoreQuotas />}
+                    {activeTab === 'currency' && <CurrencyManagement />}
                     {activeTab === 'database' && <DatabaseDashboard />}
                     {activeTab === 'payments' && (
                       <PaymentManagement

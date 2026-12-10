@@ -1,5 +1,6 @@
 import { Trash2, Minus, Plus } from 'lucide-react';
 import { Checkbox } from '../../../components/ui/Checkbox';
+import { useFormatCurrency } from '../../../store/useCurrencyStore';
 
 interface CartItemProps {
   item: any;
@@ -10,6 +11,7 @@ interface CartItemProps {
 }
 
 export const CartItem = ({ item, updateQuantity, removeItem, selected, onSelect }: CartItemProps) => {
+  const { formatCurrency } = useFormatCurrency();
   return (
     <div
       onClick={onSelect}
@@ -70,8 +72,8 @@ export const CartItem = ({ item, updateQuantity, removeItem, selected, onSelect 
             </button>
           </div>
           <div className="text-right">
-            <p className="text-xs text-slate-400 font-bold mb-1">${item.price.toLocaleString()}</p>
-            <p className="text-sm sm:text-xl font-black text-primary-500">${(item.price * item.quantity).toLocaleString()}</p>
+            <p className="text-xs text-slate-400 font-bold mb-1">{formatCurrency(item.price)}</p>
+            <p className="text-sm sm:text-xl font-black text-primary-500">{formatCurrency(item.price * item.quantity)}</p>
           </div>
         </div>
       </div>

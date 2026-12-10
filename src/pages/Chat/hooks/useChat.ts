@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { toast } from 'sonner';
+import { playChatNotificationSound } from '../../../lib/chatSound';
 import {
   enqueueChatSend,
   retryChatSend,
@@ -31,11 +32,12 @@ function jobToOptimisticMessage(job: PendingChatJob) {
   };
 }
 
-export const useChat = (conversationId?: string, _shopId?: string) => {
+export const useChat = (conversationId?: string, _shopId?: string, customerUserId?: string) => {
   const { user } = useAuthStore();
   const [messages, setMessages] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeConversationId, setActiveConversationId] = useState<string | undefined>(conversationId);
+  const readBroadcastChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   useEffect(() => {
     if (conversationId) {
@@ -74,20 +76,40 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
     }
   }, [user]);
 
-  // Mark messages as read
+  // Mark messages as read & broadcast instant read receipt
   const markAsRead = useCallback(async (convId: string) => {
     if (!user) return;
     try {
-      await supabase
+      let query = supabase
         .from('messages')
         .update({ is_read: true })
         .eq('conversation_id', convId)
-        .neq('sender_id', user.id)
         .eq('is_read', false);
+
+      if (customerUserId) {
+        query = query.eq('sender_id', customerUserId);
+      } else {
+        query = query.neq('sender_id', user.id);
+      }
+
+      const { data: updatedRows, error } = await query.select('id');
+      if (error) throw error;
+
+      if (updatedRows && updatedRows.length > 0) {
+        const readIds = updatedRows.map((r: { id: string }) => r.id);
+        setMessages((prev) =>
+          prev.map((m) => (readIds.includes(m.id) ? { ...m, is_read: true } : m))
+        );
+        readBroadcastChannelRef.current?.send({
+          type: 'broadcast',
+          event: 'read_receipt',
+          payload: { readerId: user.id, messageIds: readIds },
+        });
+      }
     } catch (error) {
       console.error('Error marking messages as read:', error);
     }
-  }, [user]);
+  }, [user, customerUserId]);
 
   // Fetch messages + merge any pending IndexedDB jobs
   const fetchMessages = useCallback(async (convId: string) => {
@@ -268,20 +290,25 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
     });
   }, [activeConversationId]);
 
-  // Setup real-time subscription
+  // Setup real-time subscription (postgres_changes + instant read_receipt broadcast)
   useEffect(() => {
     if (!activeConversationId) return;
 
     fetchMessages(activeConversationId);
 
+    const instanceSuffix = Math.random().toString(36).slice(2, 8);
     const subscription = supabase
-      .channel(`chat:${activeConversationId}`)
+      .channel(`chat:${activeConversationId}:${instanceSuffix}`)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeConversationId}` },
         async (payload) => {
           setMessages((prev) => (prev.some((m) => m.id === payload.new.id) ? prev : [...prev, payload.new]));
-          if (payload.new.sender_id !== user?.id) {
+          const shouldMarkRead = customerUserId
+            ? payload.new.sender_id === customerUserId
+            : payload.new.sender_id !== user?.id;
+          if (shouldMarkRead) {
+            playChatNotificationSound(payload.new.id);
             await markAsRead(activeConversationId);
           }
         }
@@ -290,7 +317,7 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeConversationId}` },
         (payload) => {
-          setMessages((prev) => prev.map((m) => (m.id === payload.new.id ? payload.new : m)));
+          setMessages((prev) => prev.map((m) => (m.id === payload.new.id ? { ...m, ...payload.new } : m)));
         }
       )
       .on(
@@ -302,10 +329,36 @@ export const useChat = (conversationId?: string, _shopId?: string) => {
       )
       .subscribe();
 
-    return () => {
-      supabase.removeChannel(subscription);
+    const readChannel = supabase
+      .channel(`chat-read:${activeConversationId}`)
+      .on('broadcast', { event: 'read_receipt' }, (msg) => {
+        const payload = msg.payload as { readerId?: string; messageIds?: string[] } | undefined;
+        if (!payload?.messageIds || payload.readerId === user?.id) return;
+        const idSet = new Set(payload.messageIds);
+        setMessages((prev) =>
+          prev.map((m) => (idSet.has(m.id) ? { ...m, is_read: true } : m))
+        );
+      })
+      .subscribe();
+
+    readBroadcastChannelRef.current = readChannel;
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void markAsRead(activeConversationId);
+      }
     };
-  }, [activeConversationId, fetchMessages, user, markAsRead]);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      readBroadcastChannelRef.current = null;
+      supabase.removeChannel(subscription);
+      supabase.removeChannel(readChannel);
+    };
+  }, [activeConversationId, fetchMessages, user, customerUserId, markAsRead]);
 
   return {
     messages,

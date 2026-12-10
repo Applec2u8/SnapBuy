@@ -1,12 +1,14 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Send, Loader2, User, MessageCircle, ImagePlus, ChevronLeft, ChevronRight, Trash2, Pencil, CheckSquare, Square, Check, CheckCheck, Ban, MoreVertical, ArrowLeft, ClipboardCopy, Reply, AlertCircle, RotateCcw } from 'lucide-react';
+import { X, Send, Loader2, User, MessageCircle, ImagePlus, ChevronLeft, ChevronRight, Trash2, Pencil, CheckSquare, Square, Check, CheckCheck, Ban, MoreVertical, ArrowLeft, ClipboardCopy, Reply, AlertCircle, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useChat } from '../hooks/useChat';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { format, isToday, isYesterday } from 'date-fns';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 import { QuickFaqsBar } from '../../../components/chat/QuickFaqsBar';
 import { MAX_CHAT_IMAGE_BYTES } from '../services/chatSendQueue';
+import { useChatSoundMuted, toggleChatSoundMuted } from '../../../lib/chatSound';
 
 const SUPPORT_SHOP_ID = '00000000-0000-0000-0000-000000000000';
 
@@ -23,6 +25,9 @@ interface ChatWindowProps {
 
 export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, customerUserId, fullScreenMobile = false, onClose, onBack }: ChatWindowProps) => {
   const { user } = useAuthStore();
+  const { i18n } = useTranslation();
+  const isThai = i18n.language?.toLowerCase().startsWith('th');
+  const isSoundMuted = useChatSoundMuted();
 
   // Input & Upload state
   const [inputValue, setInputValue] = useState('');
@@ -48,15 +53,21 @@ export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, custom
   // Reply / Quote state
   const [replyToMsg, setReplyToMsg] = useState<any | null>(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
+  const [showMediaPermissionHelp, setShowMediaPermissionHelp] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
-  const textInputRef = useRef<HTMLInputElement>(null);
+  const textInputRef = useRef<HTMLTextAreaElement>(null);
   const touchTimerRef = useRef<any>(null);
+  const pickerWatchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messageRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const initialScrolledConvRef = useRef<string | null>(null);
+  const prevMsgCountRef = useRef<number>(0);
+  const isNearBottomRef = useRef<boolean>(true);
 
-  const { messages, loading, sendMessage, retrySend, discardPendingSend, deleteMessages, editMessage, getOrCreateConversation } = useChat(conversationId, shopId);
+  const { messages, loading, sendMessage, retrySend, discardPendingSend, deleteMessages, editMessage, getOrCreateConversation, activeConversationId } = useChat(conversationId, shopId, customerUserId);
+  const convKey = activeConversationId || conversationId || shopId || '';
 
   const messagesById = useMemo(() => {
     const map = new Map<string, any>();
@@ -120,11 +131,42 @@ export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, custom
     }
   }, [shopId, conversationId, getOrCreateConversation]);
 
+  const snapToBottom = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, []);
+
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    initialScrolledConvRef.current = null;
+    prevMsgCountRef.current = 0;
+    isNearBottomRef.current = true;
+  }, [convKey]);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || loading || messages.length === 0) return;
+
+    if (initialScrolledConvRef.current !== convKey) {
+      snapToBottom();
+      const raf = requestAnimationFrame(snapToBottom);
+      initialScrolledConvRef.current = convKey;
+      prevMsgCountRef.current = messages.length;
+      return () => cancelAnimationFrame(raf);
     }
-  }, [messages]);
+
+    if (messages.length > prevMsgCountRef.current) {
+      const lastMsg = messages[messages.length - 1];
+      const isLastMine = customerUserId
+        ? lastMsg?.sender_id !== customerUserId
+        : lastMsg?.sender_id === user?.id;
+
+      if (isNearBottomRef.current || isLastMine) {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      }
+    }
+    prevMsgCountRef.current = messages.length;
+  }, [messages, loading, convKey, customerUserId, user?.id, snapToBottom]);
 
   // Close context menu on outside click
   useEffect(() => {
@@ -142,16 +184,59 @@ export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, custom
   }, [editingId]);
 
   // ─── Image Handlers ────────────────────────────────────────────
+  const clearPickerWatch = () => {
+    if (pickerWatchTimerRef.current) {
+      clearTimeout(pickerWatchTimerRef.current);
+      pickerWatchTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const onBlur = () => clearPickerWatch();
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      clearPickerWatch();
+    };
+  }, []);
+
+  const handleFileInputClick = (e: React.MouseEvent<HTMLInputElement>) => {
+    // Always reset value so selecting the same image again fires onChange
+    e.currentTarget.value = '';
+    setShowMediaPermissionHelp(false);
+    clearPickerWatch();
+
+    // On mobile/WebView, if the OS/browser immediately blocks the file chooser without blurring,
+    // show helpful permission guidance without locking the button.
+    const isMobile =
+      window.innerWidth < 768 ||
+      window.matchMedia('(pointer: coarse)').matches;
+    if (isMobile) {
+      pickerWatchTimerRef.current = setTimeout(() => {
+        if (document.hasFocus()) {
+          setShowMediaPermissionHelp(true);
+        }
+      }, 650);
+    }
+  };
+
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    clearPickerWatch();
+    setShowMediaPermissionHelp(false);
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
     if (selectedImages.length + files.length > 10) {
-      toast.error('You can only upload up to 10 images at a time.');
+      toast.error(isThai ? 'อัปโหลดได้สูงสุด 10 รูปต่อครั้ง' : 'You can only upload up to 10 images at a time.');
+      e.target.value = '';
       return;
     }
     const validFiles = files.filter(file => {
       if (file.size > MAX_CHAT_IMAGE_BYTES) {
-        toast.error(`${file.name} exceeds the 10 MB limit.`);
+        toast.error(
+          isThai
+            ? `${file.name} มีขนาดเกิน 10 MB`
+            : `${file.name} exceeds the 10 MB limit.`
+        );
         return false;
       }
       return true;
@@ -160,7 +245,7 @@ export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, custom
       setSelectedImages(prev => [...prev, ...validFiles]);
       setImagePreviews(prev => [...prev, ...validFiles.map(f => URL.createObjectURL(f))]);
     }
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    e.target.value = '';
   };
 
   const handleRemovePreviewImage = (index: number) => {
@@ -172,6 +257,17 @@ export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, custom
       return next;
     });
   };
+
+  // Auto-resize message textarea up to ~5 lines (128px) then scroll
+  useEffect(() => {
+    const el = textInputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const maxHeight = 128;
+    const nextHeight = Math.min(el.scrollHeight, maxHeight);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+  }, [inputValue]);
 
   // ─── Send Handler (Instant Optimistic) ─────────────────────────
   const handleSend = (e: React.FormEvent) => {
@@ -189,6 +285,26 @@ export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, custom
 
     void sendMessage(content, filesToSend, replyId);
     setTimeout(() => textInputRef.current?.focus(), 0);
+  };
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Enter') return;
+    if (e.nativeEvent.isComposing) return;
+
+    const isMobileOrTouch =
+      window.innerWidth < 768 ||
+      window.matchMedia('(pointer: coarse)').matches;
+
+    // On mobile/touch keyboards, Enter inserts a newline; user taps Send button to send
+    if (isMobileOrTouch) return;
+
+    // On desktop, Enter sends unless Shift+Enter is held for a newline
+    if (!e.shiftKey) {
+      e.preventDefault();
+      if (inputValue.trim() || selectedImages.length > 0) {
+        handleSend(e);
+      }
+    }
   };
 
   // ─── Lightbox Gallery Handlers ─────────────────────────────────
@@ -403,7 +519,31 @@ export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, custom
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const nextMuted = toggleChatSoundMuted();
+                  toast.success(
+                    nextMuted
+                      ? isThai ? 'ปิดเสียงแจ้งเตือนแชทแล้ว' : 'Chat sound muted'
+                      : isThai ? 'เปิดเสียงแจ้งเตือนแชทแล้ว' : 'Chat sound unmuted'
+                  );
+                }}
+                title={
+                  isSoundMuted
+                    ? isThai ? 'เปิดเสียงแจ้งเตือนแชท' : 'Unmute chat sound'
+                    : isThai ? 'ปิดเสียงแจ้งเตือนแชท' : 'Mute chat sound'
+                }
+                aria-label={isSoundMuted ? 'Unmute chat sound' : 'Mute chat sound'}
+                className="p-2 hover:bg-slate-100 dark:hover:bg-white/5 rounded-full transition-colors"
+              >
+                {isSoundMuted ? (
+                  <VolumeX size={18} className="text-slate-400" />
+                ) : (
+                  <Volume2 size={18} className="text-primary-500" />
+                )}
+              </button>
               {messages.some(m => m.sender_id === user?.id) && (
                 <button
                   onClick={() => setSelectionMode(true)}
@@ -422,9 +562,17 @@ export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, custom
       </div>
 
       {/* Messages Area */}
-      <div ref={scrollRef} className={`flex-1 w-full max-w-full min-w-0 overflow-y-auto overflow-x-hidden space-y-4 no-scrollbar bg-slate-50/50 dark:bg-black/20 ${
-        fullScreenMobile ? 'px-3.5 py-4' : 'p-6'
-      }`}>
+      <div
+        ref={scrollRef}
+        onScroll={() => {
+          const el = scrollRef.current;
+          if (!el) return;
+          isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+        }}
+        className={`flex-1 min-h-0 w-full max-w-full min-w-0 overflow-y-auto overflow-x-hidden space-y-4 no-scrollbar bg-slate-50/50 dark:bg-black/20 ${
+          fullScreenMobile ? 'px-3.5 py-4' : 'p-6'
+        }`}
+      >
         {loading ? (
           <div className="flex items-center justify-center h-full">
             <Loader2 className="animate-spin text-primary-500" />
@@ -590,6 +738,11 @@ export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, custom
                               <img
                                 src={url}
                                 alt={`attachment-${idx}`}
+                                onLoad={() => {
+                                  if (isNearBottomRef.current) {
+                                    snapToBottom();
+                                  }
+                                }}
                                 onClick={(e) => { if (!selectionMode) { e.stopPropagation(); openLightboxForImage(msg.id, url); } }}
                                 className={`max-w-full rounded-lg object-cover w-full h-auto ${!selectionMode ? 'cursor-pointer hover:opacity-90' : ''} transition-opacity`}
                                 style={{ maxHeight: arr.length > 1 ? '120px' : '220px' }}
@@ -682,8 +835,12 @@ export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, custom
                             </button>
                           </span>
                         ) : msg.is_read ? (
-                          <span title="Read" className="inline-flex items-center">
-                            <CheckCheck size={13} className="text-sky-500 flex-shrink-0" />
+                          <span
+                            title={isThai ? 'อ่านแล้ว' : 'Read'}
+                            className="inline-flex items-center gap-1 text-[9px] font-bold text-sky-500 flex-shrink-0"
+                          >
+                            <CheckCheck size={13} />
+                            <span>{isThai ? 'อ่านแล้ว' : 'Read'}</span>
                           </span>
                         ) : (
                           <span title="Sent" className="inline-flex items-center">
@@ -771,30 +928,56 @@ export const ChatWindow = ({ conversationId, shopId, shopName, avatarUrl, custom
             ))}
           </div>
         )}
-        <form onSubmit={handleSend} className="w-full min-w-0 p-3 sm:p-4">
-          <div className="relative flex items-center gap-2 w-full min-w-0">
-            <input type="file" accept="image/*" multiple className="hidden" ref={fileInputRef} onChange={handleImageSelect} />
+        {showMediaPermissionHelp && (
+          <div className="mx-3 sm:mx-4 mt-2.5 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-start justify-between gap-2 text-xs text-amber-800 dark:text-amber-300">
+            <p className="leading-snug flex-1 min-w-0">
+              {isThai
+                ? 'ไม่สามารถเปิดตัวเลือกรูปภาพได้? หากเคยกด "ไม่อนุญาต (Block)" เบราว์เซอร์จะจำค่าไว้และไม่ถามซ้ำ กรุณาเปิดสิทธิ์รูปภาพ/สื่อใน การตั้งค่าเว็บไซต์ (Site Settings) หรือการตั้งค่าแอปของเบราว์เซอร์'
+                : 'Can\'t open photo gallery? Browsers remember a previous "Block / Don\'t allow" choice and won\'t re-prompt automatically. Please enable Photos & Media in your Browser Site Settings or App Permissions.'}
+            </p>
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              title="Attach image (up to 10 MB)"
-              className="p-2.5 sm:p-3 flex-shrink-0 text-slate-400 hover:text-primary-500 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors"
+              onClick={() => setShowMediaPermissionHelp(false)}
+              aria-label="Dismiss permission hint"
+              className="p-1 rounded-full hover:bg-amber-500/20 flex-shrink-0"
             >
-              <ImagePlus size={20} />
+              <X size={14} />
             </button>
-            <div className="relative flex-1 min-w-0">
+          </div>
+        )}
+        <form onSubmit={handleSend} className="w-full min-w-0 p-3 sm:p-4">
+          <div className="relative flex items-end gap-2 w-full min-w-0">
+            <label
+              title={isThai ? 'แนบรูปภาพ (สูงสุด 10 MB)' : 'Attach image (up to 10 MB)'}
+              aria-label={isThai ? 'แนบรูปภาพ' : 'Attach image'}
+              className="relative p-2.5 sm:p-3 mb-0.5 flex-shrink-0 text-slate-400 hover:text-primary-500 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors cursor-pointer select-none"
+            >
+              <ImagePlus size={20} className="pointer-events-none" />
               <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onClick={handleFileInputClick}
+                onChange={handleImageSelect}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+              />
+            </label>
+            <div className="relative flex-1 min-w-0">
+              <textarea
                 ref={textInputRef}
-                type="text"
+                rows={1}
+                enterKeyHint="enter"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={handleInputKeyDown}
                 placeholder="Type a message..."
-                className="w-full min-w-0 bg-slate-50 dark:bg-slate-800/50 p-3.5 sm:p-4 pr-14 rounded-2xl border border-slate-200 dark:border-white/5 focus:border-primary-500 outline-none transition-all text-sm font-medium dark:text-white"
+                className="w-full min-w-0 bg-slate-50 dark:bg-slate-800/50 py-3 sm:py-3.5 pl-4 pr-14 rounded-2xl border border-slate-200 dark:border-white/5 focus:border-primary-500 outline-none transition-[border-color] text-sm leading-5 font-medium dark:text-white resize-none block no-scrollbar"
               />
               <button
                 type="submit"
                 disabled={!inputValue.trim() && selectedImages.length === 0}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-2.5 bg-primary-500 text-white rounded-xl shadow-lg shadow-primary-500/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-50 disabled:scale-100 flex items-center justify-center"
+                className="absolute right-2 bottom-1.5 sm:bottom-2 p-2.5 bg-primary-500 text-white rounded-xl shadow-lg shadow-primary-500/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-50 disabled:scale-100 flex items-center justify-center"
               >
                 <Send size={18} />
               </button>

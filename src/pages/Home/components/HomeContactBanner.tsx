@@ -58,7 +58,7 @@ export const HomeContactBanner: React.FC = () => {
 
   return (
     <section className="max-w-7xl mx-auto">
-      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 border border-slate-700/50 shadow-2xl px-6 sm:px-12 py-10 sm:py-14">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-primary-50/90 via-white to-indigo-50/90 dark:from-slate-900 dark:via-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700/50 shadow-xl dark:shadow-2xl px-6 sm:px-12 py-10 sm:py-14">
         {/* Background blobs */}
         <div className="absolute top-0 right-0 w-80 h-80 bg-primary-500/10 rounded-full blur-[100px] pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-violet-500/10 rounded-full blur-[80px] pointer-events-none" />
@@ -66,18 +66,18 @@ export const HomeContactBanner: React.FC = () => {
         <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
           {/* Left: heading */}
           <div className="space-y-3 max-w-md">
-            <div className="inline-flex items-center gap-2 bg-primary-500/20 border border-primary-500/30 px-3 py-1.5 rounded-full">
-              <Headphones size={13} className="text-primary-400" />
-              <span className="text-[9px] font-black text-primary-400 uppercase tracking-widest">Customer Support</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+            <div className="inline-flex items-center gap-2 bg-primary-500/10 dark:bg-primary-500/20 border border-primary-500/20 dark:border-primary-500/30 px-3 py-1.5 rounded-full">
+              <Headphones size={13} className="text-primary-600 dark:text-primary-400" />
+              <span className="text-[9px] font-black text-primary-600 dark:text-primary-400 uppercase tracking-widest">Customer Support</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-green-400 animate-pulse" />
             </div>
-            <h2 className="text-2xl sm:text-4xl font-black text-white uppercase tracking-tight leading-tight">
+            <h2 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white uppercase tracking-tight leading-tight">
               Need Help?<br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary-400 to-primary-600">
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary-600 to-indigo-600 dark:from-primary-400 dark:to-primary-600">
                 We're Here For You
               </span>
             </h2>
-            <p className="text-sm text-slate-400 font-medium leading-relaxed">
+            <p className="text-sm text-slate-600 dark:text-slate-400 font-medium leading-relaxed">
               Our support team is available around the clock. Reach out through any of the channels below.
             </p>
           </div>
@@ -98,14 +98,14 @@ export const HomeContactBanner: React.FC = () => {
                       initial={{ opacity: 0, scale: 0.9 }}
                       animate={{ opacity: 1, scale: 1 }}
                       transition={{ delay: i * 0.06 }}
-                      className="flex items-center gap-2.5 bg-white/10 backdrop-blur-sm border border-white/10 hover:bg-white/20 hover:border-white/20 px-4 py-2.5 rounded-xl transition-all group"
+                      className="flex items-center gap-2.5 bg-white dark:bg-white/10 backdrop-blur-sm border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/20 hover:border-primary-500/30 dark:hover:border-white/20 px-4 py-2.5 rounded-xl transition-all group shadow-sm"
                     >
-                      <span className="text-white/60 group-hover:text-primary-400 transition-colors">
+                      <span className="text-slate-500 dark:text-white/60 group-hover:text-primary-500 dark:group-hover:text-primary-400 transition-colors">
                         {getChannelIcon(ch.channel_type)}
                       </span>
                       <div className="text-left">
-                        <p className="text-[9px] font-black text-white/50 uppercase tracking-widest">{ch.channel_type}</p>
-                        <p className="text-[11px] font-bold text-white truncate max-w-[120px]">{ch.label}</p>
+                        <p className="text-[9px] font-black text-slate-400 dark:text-white/50 uppercase tracking-widest">{ch.channel_type}</p>
+                        <p className="text-[11px] font-bold text-slate-900 dark:text-white truncate max-w-[120px]">{ch.label}</p>
                       </div>
                     </motion.a>
                   );

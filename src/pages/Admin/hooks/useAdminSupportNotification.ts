@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { toast } from 'sonner';
+import { playChatNotificationSound } from '../../../lib/chatSound';
 
 const SUPPORT_SHOP_ID = '00000000-0000-0000-0000-000000000000';
 
@@ -96,6 +97,9 @@ export const useAdminSupportNotification = (onNavigateToMessages?: () => void) =
                 }
               : undefined,
           });
+
+          // Play subtle notification sound
+          playChatNotificationSound(newMsg.id);
 
           // Update unread count
           setUnreadSupportCount(prev => prev + 1);

@@ -33,6 +33,8 @@ import AccountSecurity from './pages/AccountSecurity/index';
 import LoginHistory from './pages/LoginHistory/index';
 
 import { MotionConfig } from 'framer-motion';
+import { useCurrencyStore } from './store/useCurrencyStore';
+import { LanguageCurrencyModal } from './components/ui/LanguageCurrencyModal';
 
 function App() {
   const { setUser, fetchProfile, setLoading, user, profile, loading } = useAuthStore();
@@ -89,7 +91,12 @@ function App() {
     }
 
     setMounted(true);
-    return () => subscription.unsubscribe();
+    void useCurrencyStore.getState().loadCurrencyConfig();
+    const unsubCurrency = useCurrencyStore.getState().subscribeRealtime();
+    return () => {
+      subscription.unsubscribe();
+      unsubCurrency();
+    };
   }, [setUser, fetchProfile, setLoading]);
 
   useEffect(() => {
@@ -158,6 +165,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>
+      <LanguageCurrencyModal />
       <Toaster position="top-center" richColors />
     </BrowserRouter>
     </MotionConfig>

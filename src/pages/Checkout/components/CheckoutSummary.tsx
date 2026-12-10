@@ -1,5 +1,6 @@
 import { Loader2, ShieldCheck, Tag, Truck, Receipt, Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useFormatCurrency } from '../../../store/useCurrencyStore';
 
 interface CheckoutSummaryProps {
   subtotal: number;
@@ -27,6 +28,7 @@ export const CheckoutSummary = ({
   shippingDays = 3,
 }: CheckoutSummaryProps) => {
   const { t } = useTranslation();
+  const { formatCurrency } = useFormatCurrency();
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl lg:sticky lg:top-24 overflow-hidden">
@@ -70,7 +72,7 @@ export const CheckoutSummary = ({
             <span className="font-medium">{t('subtotal')}</span>
           </div>
           <span className="text-sm font-bold text-slate-900 dark:text-white">
-            ${subtotal.toLocaleString()}
+            {formatCurrency(subtotal)}
           </span>
         </div>
 
@@ -80,7 +82,7 @@ export const CheckoutSummary = ({
             <span className="font-medium">{t('shipping_fee')}</span>
           </div>
           <span className="text-sm font-bold text-slate-900 dark:text-white">
-            ${shippingFee.toLocaleString()}
+            {formatCurrency(shippingFee)}
           </span>
         </div>
 
@@ -96,7 +98,7 @@ export const CheckoutSummary = ({
           </div>
           <div className="text-right">
             <p className="text-3xl sm:text-4xl font-black text-primary-500 leading-none">
-              ${total.toLocaleString()}
+              {formatCurrency(total)}
             </p>
           </div>
         </div>

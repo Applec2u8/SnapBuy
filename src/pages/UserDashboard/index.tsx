@@ -13,6 +13,7 @@ import { TopUpModal } from '../Profile/components/TopUpModal';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import Money from '../../components/ui/Money';
+import { useFormatCurrency } from '../../store/useCurrencyStore';
 
 /* ─── Types ────────────────────────────────────────────────────── */
 const SHOP_WALLET_KEY = 'snapbuy_dashboard_shop_id';
@@ -118,6 +119,7 @@ const ShopAvatar = ({ shop: s, size = 36 }: { shop: any; size?: number }) => (
 const UserDashboard = () => {
   const { t } = useTranslation();
   const { user, profile, shop, shops, fetchProfile } = useAuthStore();
+  const { formatCurrency } = useFormatCurrency();
   const navigate = useNavigate();
 
   const [showTopUpModal, setShowTopUpModal] = useState(false);
@@ -311,7 +313,7 @@ const UserDashboard = () => {
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t('user_dashboard_available_balance')}</p>
               </div>
               <h2 className="text-2xl sm:text-4xl font-black break-words whitespace-normal leading-tight">
-                $ {(profile?.wallet_balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                {formatCurrency(profile?.wallet_balance || 0)}
               </h2>
               <p className="text-[10px] text-slate-500 font-medium mt-1">{profile?.email}</p>
             </div>
@@ -340,7 +342,7 @@ const UserDashboard = () => {
                   <ShopAvatar shop={selectedShop} size={36} />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-black text-slate-900 dark:text-white truncate">{selectedShop?.name || '—'}</p>
-                    <p className="text-[10px] font-black text-primary-500">${shopWalletTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                    <p className="text-[10px] font-black text-primary-500">{formatCurrency(shopWalletTotal)}</p>
                   </div>
                   <ChevronDown size={16} className={`text-slate-400 transition-transform shrink-0 ${shopDropdownOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -364,7 +366,7 @@ const UserDashboard = () => {
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             <span className={`text-sm font-black ${active ? 'text-primary-500' : 'text-slate-600 dark:text-slate-300'}`}>
-                              ${sTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              {formatCurrency(sTotal)}
                             </span>
                             {active && <CheckCircle2 size={16} className="text-primary-500 shrink-0" />}
                           </div>
@@ -381,16 +383,16 @@ const UserDashboard = () => {
                   <p className="text-[9px] font-black uppercase tracking-widest text-slate-500 mb-1 flex items-center gap-1.5">
                     <Store size={11} className="text-primary-500" /> {t('user_dashboard_shop_balance', 'Shop Balance')}
                   </p>
-                  <p className="text-base sm:text-lg font-black text-primary-600 dark:text-primary-400 truncate" title={`$${shopWalletTotal.toFixed(2)}`}>
-                    ${shopWalletTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <p className="text-base sm:text-lg font-black text-primary-600 dark:text-primary-400 truncate" title={formatCurrency(shopWalletTotal)}>
+                    {formatCurrency(shopWalletTotal)}
                   </p>
                 </div>
                 <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-3">
                   <p className="text-[9px] font-black uppercase tracking-widest text-slate-500 mb-1 flex items-center gap-1.5">
                     <Wallet size={11} className="text-green-500" /> {t('user_dashboard_personal_balance', 'Account Balance')}
                   </p>
-                  <p className="text-base sm:text-lg font-black text-green-600 dark:text-green-400 truncate" title={`$${(profile?.wallet_balance || 0).toFixed(2)}`}>
-                    ${(profile?.wallet_balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <p className="text-base sm:text-lg font-black text-green-600 dark:text-green-400 truncate" title={formatCurrency(profile?.wallet_balance || 0)}>
+                    {formatCurrency(profile?.wallet_balance || 0)}
                   </p>
                 </div>
               </div>
@@ -578,7 +580,7 @@ const UserDashboard = () => {
                           <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${orderStatusColor[order.status] || 'bg-slate-100 text-slate-500'}`}>
                             {order.status}
                           </span>
-                          <p className="text-[11px] font-black text-slate-800 dark:text-white shrink-0">${(order.total_amount || 0).toFixed(2)}</p>
+                          <p className="text-[11px] font-black text-slate-800 dark:text-white shrink-0">{formatCurrency(order.total_amount || 0)}</p>
                         </div>
                       ))}
                     </div>
@@ -638,7 +640,7 @@ const UserDashboard = () => {
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{t('user_dashboard_shop_wallet', 'Shop Wallet')}</p>
-                      <p className="text-sm font-black text-primary-500">${(Number(s.sale_balance || 0) + Number(s.bonus_balance || 0)).toFixed(2)}</p>
+                      <p className="text-sm font-black text-primary-500">{formatCurrency(Number(s.sale_balance || 0) + Number(s.bonus_balance || 0))}</p>
                     </div>
                   </div>
                 );

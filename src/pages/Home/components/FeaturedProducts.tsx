@@ -3,6 +3,7 @@ import { ArrowRight, Star, ShoppingBag, Eye } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ImageWithFallback from '../../../components/ui/ImageWithFallback';
 import { motion } from 'framer-motion';
+import { useFormatCurrency } from '../../../store/useCurrencyStore';
 
 interface FeaturedProductsProps {
   products: any[];
@@ -10,6 +11,7 @@ interface FeaturedProductsProps {
 
 export const FeaturedProducts = ({ products }: FeaturedProductsProps) => {
   const { t } = useTranslation();
+  const { formatCurrency } = useFormatCurrency();
 
   return (
     <section className="max-w-7xl mx-auto space-y-6 text-left">
@@ -96,7 +98,7 @@ export const FeaturedProducts = ({ products }: FeaturedProductsProps) => {
                 </h3>
                 <div className="flex justify-between items-center pt-0.5 gap-1">
                   <p className="text-sm sm:text-base font-black text-primary-500">
-                    ${product.price.toLocaleString()}
+                    {formatCurrency(product.price)}
                   </p>
                   <div className="flex items-center gap-1.5">
                     <div className="flex items-center gap-1 bg-yellow-400/10 px-1.5 py-0.5 rounded-md">

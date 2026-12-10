@@ -27,6 +27,7 @@ export type ActivityActionType =
   | 'generate_quota'
   | 'update_store_quota'
   | 'delete_quota_package'
+  | 'update_currency_settings'
   | 'delete_database_backup'
   | 'update_site_settings'
   | 'delete_api_key'

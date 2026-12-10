@@ -2,12 +2,14 @@ import { Link } from 'react-router-dom';
 import { TrendingUp, Star, Flame, ArrowRight, Zap } from 'lucide-react';
 import ImageWithFallback from '../../../components/ui/ImageWithFallback';
 import { motion } from 'framer-motion';
+import { useFormatCurrency } from '../../../store/useCurrencyStore';
 
 interface PromotedProductsProps {
   products: any[];
 }
 
 export const PromotedProducts = ({ products }: PromotedProductsProps) => {
+  const { formatCurrency } = useFormatCurrency();
   if (!products || products.length === 0) return null;
 
   return (
@@ -76,7 +78,7 @@ export const PromotedProducts = ({ products }: PromotedProductsProps) => {
                   </h3>
                   <div className="flex justify-between items-center pt-0.5">
                     <p className="text-sm sm:text-base font-black text-primary-500">
-                      ${product.price?.toLocaleString()}
+                      {formatCurrency(product.price)}
                     </p>
                     <div className="flex items-center gap-1 bg-yellow-400/10 px-1.5 py-0.5 rounded-md">
                       <Star size={9} className={product.average_rating > 0 ? 'fill-yellow-400 text-yellow-400' : 'text-slate-200'} />

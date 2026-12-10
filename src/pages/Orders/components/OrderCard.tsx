@@ -1,5 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useFormatCurrency } from '../../../store/useCurrencyStore';
 
 interface OrderCardProps {
   order: any;
@@ -9,6 +10,7 @@ interface OrderCardProps {
 
 export const OrderCard = ({ order, getStatusColor, onPrintReceipt }: OrderCardProps) => {
   const { t } = useTranslation();
+  const { formatCurrency } = useFormatCurrency();
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-md transition-shadow text-left">
       <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-4 bg-slate-100/60 dark:bg-slate-800/30">
@@ -32,7 +34,7 @@ export const OrderCard = ({ order, getStatusColor, onPrintReceipt }: OrderCardPr
                 <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">{item.products?.name}</h3>
                 <p className="text-[10px] text-slate-500 mt-1 uppercase font-bold tracking-widest">Quantity: x{item.quantity}</p>
               </div>
-              <p className="text-sm font-black text-slate-900 dark:text-white">${item.price.toLocaleString()}</p>
+              <p className="text-sm font-black text-slate-900 dark:text-white">{formatCurrency(item.price)}</p>
             </div>
           </div>
         ))}
@@ -41,7 +43,7 @@ export const OrderCard = ({ order, getStatusColor, onPrintReceipt }: OrderCardPr
       <div className="p-4 sm:p-6 bg-slate-100/50 dark:bg-slate-800/10 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-center gap-6">
         <div className="flex items-center gap-2">
           <span className="text-xs text-slate-500 font-medium">{t('total_amount')}:</span>
-          <span className="text-xl font-black text-primary-500">${order.total_amount.toLocaleString()}</span>
+          <span className="text-xl font-black text-primary-500">{formatCurrency(order.total_amount)}</span>
         </div>
         <div className="flex flex-wrap sm:flex-nowrap gap-3 w-full sm:w-auto">
           <button 

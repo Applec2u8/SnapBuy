@@ -4,10 +4,11 @@ import { supabase } from '../../../../lib/supabase';
 import { useAuthStore } from '../../../../store/useAuthStore';
 import { toast } from 'sonner';
 import Logo from '../../../../assets/logo.png';
+import { useFormatCurrency } from '../../../../store/useCurrencyStore';
 
 export const GuaranteePayment = () => {
   const { user, shop, profile, fetchProfile } = useAuthStore();
-  const formatMoney = (val: number) => val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const { formatCurrency } = useFormatCurrency();
   const formatDateTime = (dateStr: string) => {
     const d = new Date(dateStr);
     return d.toLocaleString('th-TH', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -219,7 +220,7 @@ export const GuaranteePayment = () => {
     if (!shop || selectedIds.length === 0) return;
     const walletBalance = Number(profile?.wallet_balance || 0);
     if (walletBalance < summary.totalCost) {
-      toast.error(`Insufficient balance. You need $${formatMoney(summary.totalCost)} but have $${formatMoney(walletBalance)}`);
+      toast.error(`Insufficient balance. You need ${formatCurrency(summary.totalCost)} but have ${formatCurrency(walletBalance)}`);
       return;
     }
     try {
@@ -230,7 +231,7 @@ export const GuaranteePayment = () => {
       });
       if (error) throw error;
       if (!data.success) throw new Error(data.message);
-      toast.success(`Guarantee paid! $${formatMoney(data.amount_deducted)} deducted.`);
+      toast.success(`Guarantee paid! ${formatCurrency(data.amount_deducted)} deducted.`);
       setPaymentSuccess(true);
       if (user) await fetchProfile(user.id);
       fetchItems();
@@ -328,7 +329,7 @@ export const GuaranteePayment = () => {
             <div className="w-full md:w-auto bg-white/90 dark:bg-slate-800/70 backdrop-blur-md border border-slate-300 dark:border-slate-700 p-4 rounded-2xl flex flex-row md:flex-col gap-4 md:gap-1 justify-between md:justify-start shadow-sm">
               <div>
                 <p className="text-[10px] uppercase tracking-widest text-slate-500 dark:text-slate-300 font-black">Wallet Balance</p>
-                <p className="text-slate-900 dark:text-white text-2xl font-black mt-0.5">${formatMoney(walletBalance)}</p>
+                <p className="text-slate-900 dark:text-white text-2xl font-black mt-0.5">{formatCurrency(walletBalance)}</p>
               </div>
               {isInsufficient && (
                 <p className="text-xs text-rose-500 dark:text-rose-400 font-bold flex items-center gap-1 self-end md:self-auto">
@@ -350,7 +351,7 @@ export const GuaranteePayment = () => {
             </div>
             <div>
               <p className="text-[10px] text-slate-500 dark:text-white/60 uppercase font-black tracking-widest">Fee Due</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white">${formatMoney(summary.totalCost)}</p>
+              <p className="text-2xl font-black text-slate-900 dark:text-white">{formatCurrency(summary.totalCost)}</p>
             </div>
           </div>
         </div>
@@ -432,22 +433,20 @@ export const GuaranteePayment = () => {
                             <div
                               key={item.id}
                               onClick={() => !forceSelectAll && toggleSelect(item.id)}
-                              className={`flex items-center gap-4 py-4 transition-colors ${
-                                forceSelectAll
-                                  ? 'bg-emerald-100 dark:bg-emerald-500/15 border border-emerald-400 dark:border-emerald-400/40 -mx-2 px-4 rounded-xl shadow-sm cursor-default'
-                                  : isSelected
-                                    ? 'bg-emerald-100 dark:bg-emerald-500/15 border border-emerald-400 dark:border-emerald-400/40 -mx-2 px-4 rounded-xl shadow-sm cursor-pointer'
-                                    : 'hover:bg-slate-100 dark:hover:bg-slate-800/40 -mx-4 px-4 rounded-xl cursor-pointer'
-                              }`}
+                              className={`flex items-center gap-4 py-4 transition-colors ${forceSelectAll
+                                ? 'bg-emerald-100 dark:bg-emerald-500/15 border border-emerald-400 dark:border-emerald-400/40 -mx-2 px-4 rounded-xl shadow-sm cursor-default'
+                                : isSelected
+                                  ? 'bg-emerald-100 dark:bg-emerald-500/15 border border-emerald-400 dark:border-emerald-400/40 -mx-2 px-4 rounded-xl shadow-sm cursor-pointer'
+                                  : 'hover:bg-slate-100 dark:hover:bg-slate-800/40 -mx-4 px-4 rounded-xl cursor-pointer'
+                                }`}
                             >
                               <input
                                 type="checkbox"
                                 checked={isSelected}
                                 onChange={() => !forceSelectAll && toggleSelect(item.id)}
                                 disabled={forceSelectAll}
-                                className={`w-4 h-4 rounded bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-white dark:focus:ring-offset-slate-900 flex-shrink-0 ${
-                                  forceSelectAll ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
-                                }`}
+                                className={`w-4 h-4 rounded bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-white dark:focus:ring-offset-slate-900 flex-shrink-0 ${forceSelectAll ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+                                  }`}
                                 onClick={e => e.stopPropagation()}
                               />
                               <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-800 overflow-hidden flex-shrink-0 shadow shadow-black/10 dark:shadow-black/30">
@@ -478,8 +477,8 @@ export const GuaranteePayment = () => {
                                 </div>
                               </div>
                               <div className="text-right flex-shrink-0">
-                                <p className="font-black text-slate-900 dark:text-white text-sm">${formatMoney(itemTotal)}</p>
-                                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">{item.quantity}×${formatMoney(item.price)}</p>
+                                <p className="font-black text-slate-900 dark:text-white text-sm">{formatCurrency(itemTotal)}</p>
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">{item.quantity}×{formatCurrency(item.price)}</p>
                               </div>
                             </div>
                           );
@@ -501,18 +500,18 @@ export const GuaranteePayment = () => {
                 <div className="space-y-4 mb-6">
                   <div className="flex justify-between items-center">
                     <p className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-black tracking-widest">Guarantee Fee</p>
-                    <p className="text-sm font-black text-slate-900 dark:text-white">${formatMoney(summary.totalCost)}</p>
+                    <p className="text-sm font-black text-slate-900 dark:text-white">{formatCurrency(summary.totalCost)}</p>
                   </div>
                   <div className="flex justify-between items-center">
                     <p className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-black tracking-widest">Bonus ({summary.salesPct}%)</p>
-                    <p className="text-sm font-black text-emerald-500 dark:text-emerald-300">+${formatMoney(summary.expectedBonus)}</p>
+                    <p className="text-sm font-black text-emerald-500 dark:text-emerald-300">+{formatCurrency(summary.expectedBonus)}</p>
                   </div>
 
                   <hr className="border-slate-200 dark:border-slate-800" />
 
                   <div className="flex flex-col gap-1">
                     <p className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-black tracking-widest">Expected Return</p>
-                    <p className="text-2xl font-black text-emerald-500 dark:text-emerald-300">${formatMoney(summary.expectedReturn)}</p>
+                    <p className="text-2xl font-black text-emerald-500 dark:text-emerald-300">{formatCurrency(summary.expectedReturn)}</p>
                   </div>
                 </div>
 
@@ -528,7 +527,7 @@ export const GuaranteePayment = () => {
                   </button>
                   {isInsufficient && (
                     <p className="text-xs text-rose-500 font-bold mt-3 flex items-center justify-center gap-1 text-center">
-                      <AlertCircle size={12} /> Need ${(formatMoney(summary.totalCost - walletBalance))} more
+                      <AlertCircle size={12} /> Need {formatCurrency(summary.totalCost - walletBalance)} more
                     </p>
                   )}
                 </div>
@@ -540,7 +539,7 @@ export const GuaranteePayment = () => {
         {/* === PAID HISTORY SECTION (BOTTOM) === */}
         {paidItems.length > 0 && (
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div className="w-full px-5 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-slate-900 dark:bg-slate-900">
+            <div className="w-full px-5 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-slate-50 dark:bg-slate-900/80">
               <button
                 onClick={() => setShowHistory(!showHistory)}
                 className="w-full sm:flex-1 flex items-center justify-between gap-3 px-4 py-4 rounded-3xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
@@ -582,7 +581,7 @@ export const GuaranteePayment = () => {
                           <div>
                             <p className="font-black text-sm text-slate-900 dark:text-white">Batch #{String(batch.batchNo).padStart(3, '0')}</p>
                             <p className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                              <Clock size={9} /> {batchDate} · {batch.items.length} item{batch.items.length > 1 ? 's' : ''} · <span className="text-emerald-500 font-black">${formatMoney(batchTotal)}</span>
+                              <Clock size={9} /> {batchDate} · {batch.items.length} item{batch.items.length > 1 ? 's' : ''} · <span className="text-emerald-500 font-black">{formatCurrency(batchTotal)}</span>
                             </p>
                           </div>
                         </div>
@@ -612,7 +611,7 @@ export const GuaranteePayment = () => {
                                 <div className={`text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-lg ${statusColor}`}>
                                   {item.orders?.status}
                                 </div>
-                                <p className="font-black text-slate-900 dark:text-white text-sm">${formatMoney(itemTotal)}</p>
+                                <p className="font-black text-slate-900 dark:text-white text-sm">{formatCurrency(itemTotal)}</p>
                               </div>
                             </div>
                           );
@@ -752,8 +751,8 @@ export const GuaranteePayment = () => {
                             </td>
                             <td className="px-2 sm:px-4 py-2 sm:py-3 text-left text-xs sm:text-sm text-slate-500 print:text-black align-top">{item.orders?.profiles?.full_name || '—'}</td>
                             <td className="px-2 sm:px-4 py-2 sm:py-3 text-center text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 print:text-black align-top">{item.quantity}</td>
-                            <td className="px-2 sm:px-4 py-2 sm:py-3 text-right text-xs sm:text-sm text-slate-700 dark:text-slate-300 print:text-black align-top">${formatMoney(item.price)}</td>
-                            <td className="px-2 sm:px-4 py-2 sm:py-3 text-right text-xs sm:text-sm font-black text-slate-900 dark:text-white print:text-black align-top">${formatMoney(item.price * item.quantity)}</td>
+                            <td className="px-2 sm:px-4 py-2 sm:py-3 text-right text-xs sm:text-sm text-slate-700 dark:text-slate-300 print:text-black align-top">{formatCurrency(item.price)}</td>
+                            <td className="px-2 sm:px-4 py-2 sm:py-3 text-right text-xs sm:text-sm font-black text-slate-900 dark:text-white print:text-black align-top">{formatCurrency(item.price * item.quantity)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -781,11 +780,11 @@ export const GuaranteePayment = () => {
                       <div className="flex-1 space-y-2.5">
                         <div className="flex justify-between items-center text-xs sm:text-sm">
                           <span className="text-slate-500 print:text-black">Subtotal</span>
-                          <span className="font-bold text-slate-700 dark:text-slate-300 print:text-black">${formatMoney(receiptSummary.totalCost)}</span>
+                          <span className="font-bold text-slate-700 dark:text-slate-300 print:text-black">{formatCurrency(receiptSummary.totalCost)}</span>
                         </div>
                         <div className="flex justify-between items-center text-xs sm:text-sm">
                           <span className="text-slate-500 print:text-black">Bonus ({receiptSummary.salesPct}%)</span>
-                          <span className="font-bold text-emerald-500 dark:text-emerald-400 print:text-black">+${formatMoney(receiptSummary.expectedBonus)}</span>
+                          <span className="font-bold text-emerald-500 dark:text-emerald-400 print:text-black">+{formatCurrency(receiptSummary.expectedBonus)}</span>
                         </div>
 
                         <hr className="border-slate-200 dark:border-slate-700 print:border-slate-800" />
@@ -795,7 +794,7 @@ export const GuaranteePayment = () => {
                             <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-white print:text-black uppercase">TOTAL DUE</p>
                             <p className="text-[10px] text-slate-500 print:text-black">(via Wallet)</p>
                           </div>
-                          <p className="text-lg sm:text-xl font-black text-primary-500 dark:text-primary-400 dark:print:text-primary-400 print:text-primary-500">${formatMoney(receiptSummary.totalCost)}</p>
+                          <p className="text-lg sm:text-xl font-black text-primary-500 dark:text-primary-400 dark:print:text-primary-400 print:text-primary-500">{formatCurrency(receiptSummary.totalCost)}</p>
                         </div>
 
                         {paymentSuccess && (
@@ -895,8 +894,8 @@ export const GuaranteePayment = () => {
                                 )}
                               </td>
                               <td className="px-4 py-3 text-center font-bold text-xs text-slate-700 dark:text-slate-300">{item.quantity}</td>
-                              <td className="px-4 py-3 text-right text-xs text-slate-600 dark:text-slate-400">${formatMoney(item.price)}</td>
-                              <td className="px-4 py-3 text-right font-black text-xs text-emerald-600 dark:text-emerald-400">${formatMoney(item.price * item.quantity)}</td>
+                              <td className="px-4 py-3 text-right text-xs text-slate-600 dark:text-slate-400">{formatCurrency(item.price)}</td>
+                              <td className="px-4 py-3 text-right font-black text-xs text-emerald-600 dark:text-emerald-400">{formatCurrency(item.price * item.quantity)}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -924,7 +923,7 @@ export const GuaranteePayment = () => {
                         </div>
                         <div className="px-4 py-3 flex justify-between items-center bg-emerald-500 dark:bg-emerald-600">
                           <span className="text-xs font-black text-white uppercase tracking-widest">TOTAL DUE</span>
-                          <span className="text-base font-black text-white">${formatMoney(groupTotal)}</span>
+                          <span className="text-base font-black text-white">{formatCurrency(groupTotal)}</span>
                         </div>
                       </div>
                     </div>
@@ -936,7 +935,7 @@ export const GuaranteePayment = () => {
 
             {/* Sticky Footer */}
             <div className="receipt-modal-footer px-4 sm:px-6 py-3 sm:py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 print:hidden flex items-center justify-between gap-3 sm:gap-4">
-              <span className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-400">{receiptItems.length} Items • ${formatMoney(receiptSummary.totalCost)}</span>
+              <span className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-400">{receiptItems.length} Items • {formatCurrency(receiptSummary.totalCost)}</span>
               <div className="flex gap-2 sm:gap-3 flex-shrink-0">
                 {isDraftOnly ? (
                   <>

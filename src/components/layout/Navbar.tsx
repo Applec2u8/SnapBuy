@@ -34,6 +34,7 @@ import {
 import { useAuthStore } from '../../store/useAuthStore';
 import { useCartStore } from '../../store/useCartStore';
 import { useThemeStore } from '../../store/useThemeStore';
+import { useCurrencyStore } from '../../store/useCurrencyStore';
 import { useTranslation } from 'react-i18next';
 import { useUnreadCount } from '../../hooks/useUnreadCount';
 import { supabase } from '../../lib/supabase';
@@ -160,9 +161,22 @@ const Navbar = () => {
     setIsSearchFocused(false);
   };
 
+  const switchLanguageWithPrompt = (newLang: 'th' | 'en') => {
+    const currentLang = (i18n.language || 'en').startsWith('th') ? 'th' : 'en';
+    if (currentLang === newLang) return;
+    i18n.changeLanguage(newLang);
+    const { config, userCurrency, openLanguagePrompt } = useCurrencyStore.getState();
+    if (config.is_currency_enabled) {
+      const expected = newLang === 'th' ? 'THB' : 'USD';
+      if (userCurrency !== expected) {
+        openLanguagePrompt(newLang);
+      }
+    }
+  };
+
   const toggleLanguage = () => {
     const currentLang = i18n.language || 'en';
-    i18n.changeLanguage(currentLang.startsWith('th') ? 'en' : 'th');
+    switchLanguageWithPrompt(currentLang.startsWith('th') ? 'en' : 'th');
   };
 
   const showDropdown = isSearchFocused && (
@@ -183,14 +197,14 @@ const Navbar = () => {
           <div className="flex gap-6 items-center">
             <div className="flex items-center gap-3 border-l border-border/50 pl-6">
               <button
-                onClick={() => i18n.changeLanguage('th')}
+                onClick={() => switchLanguageWithPrompt('th')}
                 className={`transition-all rounded-sm overflow-hidden border-2 ${i18n.language.startsWith('th') ? 'border-primary-500 opacity-100 scale-110' : 'border-transparent opacity-40 hover:opacity-80'}`}
                 title="ภาษาไทย"
               >
                 <img src="https://flagcdn.com/w40/th.png" alt="TH" className="w-5 h-3.5 object-cover block" />
               </button>
               <button
-                onClick={() => i18n.changeLanguage('en')}
+                onClick={() => switchLanguageWithPrompt('en')}
                 className={`transition-all rounded-sm overflow-hidden border-2 ${!i18n.language.startsWith('th') ? 'border-primary-500 opacity-100 scale-110' : 'border-transparent opacity-40 hover:opacity-80'}`}
                 title="English"
               >

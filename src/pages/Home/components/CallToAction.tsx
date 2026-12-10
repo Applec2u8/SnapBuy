@@ -42,20 +42,20 @@ export const CallToAction = () => {
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
-        className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-slate-900 to-slate-800 p-8 sm:p-10 text-left shadow-2xl border border-slate-700/50 flex flex-col gap-4"
+        className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-white dark:bg-gradient-to-br dark:from-slate-900 dark:to-slate-800 p-8 sm:p-10 text-left shadow-xl dark:shadow-2xl border border-slate-200 dark:border-slate-700/50 flex flex-col gap-4"
       >
         <div className="absolute -right-8 -top-8 w-40 h-40 bg-primary-500/10 rounded-full blur-2xl" />
 
-        <div className="relative z-10 w-12 h-12 bg-white/10 backdrop-blur-sm rounded-2xl flex items-center justify-center border border-white/10">
-          <UserPlus size={22} className="text-primary-400" />
+        <div className="relative z-10 w-12 h-12 bg-primary-500/10 dark:bg-white/10 backdrop-blur-sm rounded-2xl flex items-center justify-center border border-primary-500/20 dark:border-white/10">
+          <UserPlus size={22} className="text-primary-600 dark:text-primary-400" />
         </div>
 
         <div className="relative z-10 space-y-2 flex-1">
-          <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest">For Shoppers</p>
-          <h2 className="text-xl sm:text-2xl font-black text-white leading-tight uppercase tracking-tight">
+          <p className="text-[9px] font-black text-primary-500 dark:text-slate-400 uppercase tracking-widest">For Shoppers</p>
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight uppercase tracking-tight">
             Join SnapBuy<br />Today
           </h2>
-          <p className="text-slate-400 text-[11px] sm:text-xs font-medium leading-relaxed">
+          <p className="text-slate-600 dark:text-slate-400 text-[11px] sm:text-xs font-medium leading-relaxed">
             Sign up for free and unlock exclusive deals, early access to flash sales, and personalised picks.
           </p>
         </div>

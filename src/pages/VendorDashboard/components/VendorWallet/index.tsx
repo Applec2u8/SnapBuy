@@ -14,9 +14,12 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import { useFormatCurrency } from '../../../../store/useCurrencyStore';
 
 import WalletCard from './WalletCard';
 import TxRow from './TxRow';
+
+const PAGE_SIZE = 50;
 // ─── Types ────────────────────────────────────────────────────────
 interface ShopWalletTx {
   id: string;
@@ -29,11 +32,16 @@ interface ShopWalletTx {
 
 // ─── Main Component ───────────────────────────────────────────────
 const VendorWallet = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isThai = i18n.language?.toLowerCase().startsWith('th');
+  const { formatCurrency } = useFormatCurrency();
   const { shop: storeShop, profile, user, fetchProfile } = useAuthStore();
 
   const [shop, setShop] = useState<any>(storeShop || null);
   const [transactions, setTransactions] = useState<ShopWalletTx[]>([]);
+  const [txLimit, setTxLimit] = useState(PAGE_SIZE);
+  const [hasMoreTx, setHasMoreTx] = useState(false);
+  const [loadingMoreTx, setLoadingMoreTx] = useState(false);
   const [loadingShop, setLoadingShop] = useState(true);
   const [loadingTx, setLoadingTx] = useState(true);
 
@@ -62,28 +70,38 @@ const VendorWallet = () => {
   }, [storeShop?.id]);
 
   // ── Fetch Transactions ─────────────────────────────────────────
-  const fetchTransactions = useCallback(async () => {
+  const fetchTransactions = useCallback(async (limitToFetch = PAGE_SIZE, isLoadMore = false) => {
     if (!storeShop?.id) { setLoadingTx(false); return; }
-    setLoadingTx(true);
+    if (isLoadMore) setLoadingMoreTx(true);
+    else setLoadingTx(true);
     try {
       const { data, error } = await supabase
         .from('shop_wallet_transactions')
         .select('*')
         .eq('shop_id', storeShop.id)
         .order('created_at', { ascending: false })
-        .limit(50);
+        .limit(limitToFetch + 1);
       if (error) throw error;
-      setTransactions(data || []);
+      const rows = data || [];
+      setHasMoreTx(rows.length > limitToFetch);
+      setTransactions(rows.slice(0, limitToFetch));
     } catch (err) {
       console.error('Error fetching transactions:', err);
     } finally {
       setLoadingTx(false);
+      setLoadingMoreTx(false);
     }
   }, [storeShop?.id]);
 
+  const handleLoadMoreTx = () => {
+    const nextLimit = txLimit + PAGE_SIZE;
+    setTxLimit(nextLimit);
+    void fetchTransactions(nextLimit, true);
+  };
+
   useEffect(() => {
     fetchShop();
-    fetchTransactions();
+    fetchTransactions(PAGE_SIZE, false);
   }, [fetchShop, fetchTransactions]);
 
   // ── Withdraw ───────────────────────────────────────────────────
@@ -193,9 +211,9 @@ const VendorWallet = () => {
             <p className="text-[10px] font-black text-white/70 uppercase tracking-widest mb-1">{t('vendor_wallet_total_shop_balance')}</p>
             <p 
               className="text-2xl sm:text-3xl font-black text-white truncate"
-              title={totalBalance.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
+              title={formatCurrency(totalBalance)}
             >
-              {totalBalance.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
+              {formatCurrency(totalBalance)}
             </p>
             <p className="text-[10px] text-white/60 mt-1">ยอดรวมกระเป๋าร้านค้า</p>
           </div>
@@ -342,7 +360,9 @@ const VendorWallet = () => {
             <History size={18} className="text-slate-500" />
             <h2 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-tight">{t('vendor_wallet_history')}</h2>
           </div>
-          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">ล่าสุด 50 รายการ</span>
+          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+            {isThai ? `แสดง ${transactions.length} รายการ` : `Showing ${transactions.length}`}
+          </span>
         </div>
 
         <div className="p-6">
@@ -359,8 +379,24 @@ const VendorWallet = () => {
               <p className="text-xs text-slate-300 dark:text-slate-600">รายการจะแสดงเมื่อมีการขายหรือถอนเงิน</p>
             </div>
           ) : (
-            <div>
-              {transactions.map(tx => <TxRow key={tx.id} tx={tx} />)}
+            <div className="relative">
+              <div className={hasMoreTx ? 'pb-16' : ''}>
+                {transactions.map(tx => <TxRow key={tx.id} tx={tx} />)}
+              </div>
+
+              {hasMoreTx && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-white via-white/90 to-transparent dark:from-slate-900 dark:via-slate-900/90 dark:to-transparent flex items-end justify-center pb-3">
+                  <button
+                    type="button"
+                    disabled={loadingMoreTx}
+                    onClick={handleLoadMoreTx}
+                    className="pointer-events-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs font-black uppercase tracking-wider shadow-lg hover:border-primary-500 hover:text-primary-500 dark:hover:text-primary-400 transition-all active:scale-95 disabled:opacity-60"
+                  >
+                    {loadingMoreTx && <Loader2 size={14} className="animate-spin" />}
+                    <span>{isThai ? 'โหลดเพิ่ม (+50)' : 'Load More (+50)'}</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

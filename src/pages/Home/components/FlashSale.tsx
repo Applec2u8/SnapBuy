@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Zap, ArrowRight } from 'lucide-react';
 import ImageWithFallback from '../../../components/ui/ImageWithFallback';
 import { motion } from 'framer-motion';
+import { useFormatCurrency } from '../../../store/useCurrencyStore';
 
 interface FlashSaleProps {
   products: any[];
@@ -35,6 +36,7 @@ const TimeBlock = ({ value, label }: { value: string; label: string }) => (
 
 export const FlashSale = ({ products }: FlashSaleProps) => {
   const { hh, mm, ss } = useCountdown(SALE_HOURS, SALE_MINUTES, SALE_SECONDS);
+  const { formatCurrency } = useFormatCurrency();
 
   return (
     <section className="max-w-7xl mx-auto rounded-3xl overflow-hidden border border-primary-500/20 shadow-xl text-left">
@@ -93,8 +95,8 @@ export const FlashSale = ({ products }: FlashSaleProps) => {
                   <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest truncate">{p.shops?.name}</p>
                   <p className="text-[10px] font-black text-slate-800 dark:text-white uppercase tracking-tight truncate">{p.name}</p>
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-sm font-black text-primary-500">${Math.floor(p.price * 0.55).toLocaleString()}</span>
-                    <span className="text-[9px] font-bold text-slate-300 line-through">${p.price.toLocaleString()}</span>
+                    <span className="text-sm font-black text-primary-500">{formatCurrency(Math.floor(p.price * 0.55))}</span>
+                    <span className="text-[9px] font-bold text-slate-300 line-through">{formatCurrency(p.price)}</span>
                   </div>
                   <div className="space-y-1">
                     <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">

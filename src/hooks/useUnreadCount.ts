@@ -1,14 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuthStore } from '../store/useAuthStore';
+import { playChatNotificationSound } from '../lib/chatSound';
 
 export const useUnreadCount = () => {
   const { user } = useAuthStore();
   const [unreadCount, setUnreadCount] = useState(0);
+  const convIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!user) {
       setUnreadCount(0);
+      convIdsRef.current = new Set();
       return;
     }
 
@@ -24,6 +27,7 @@ export const useUnreadCount = () => {
 
         if (convs && convs.length > 0) {
           const convIds = convs.map(c => c.id);
+          convIdsRef.current = new Set(convIds);
           // 2. Count messages in those conversations that are unread, not deleted, and sent by others
           const { count, error: countError } = await supabase
             .from('messages')
@@ -36,6 +40,7 @@ export const useUnreadCount = () => {
           if (countError) throw countError;
           setUnreadCount(count || 0);
         } else {
+          convIdsRef.current = new Set();
           setUnreadCount(0);
         }
       } catch (err) {
@@ -56,8 +61,29 @@ export const useUnreadCount = () => {
           schema: 'public',
           table: 'messages'
         },
-        () => {
-          fetchUnread();
+        async (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const newMsg = payload.new as { id?: string; sender_id?: string; conversation_id?: string };
+            if (newMsg.sender_id && newMsg.sender_id !== user.id && newMsg.conversation_id) {
+              let belongsToUser = convIdsRef.current.has(newMsg.conversation_id);
+              if (!belongsToUser) {
+                const { data: conv } = await supabase
+                  .from('conversations')
+                  .select('id')
+                  .eq('id', newMsg.conversation_id)
+                  .eq('user_id', user.id)
+                  .maybeSingle();
+                if (conv) {
+                  convIdsRef.current.add(conv.id);
+                  belongsToUser = true;
+                }
+              }
+              if (belongsToUser) {
+                playChatNotificationSound(newMsg.id);
+              }
+            }
+          }
+          void fetchUnread();
         }
       )
       .subscribe();

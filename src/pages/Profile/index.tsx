@@ -14,8 +14,11 @@ import {
   HelpCircle,
   Smartphone,
   Wallet,
-  ArrowRight
+  ArrowRight,
+  Coins
 } from 'lucide-react';
+import { useCurrencyStore, getActiveExchangeRate } from '../../store/useCurrencyStore';
+import { toast } from 'sonner';
 import { useProfile } from './hooks/useProfile';
 import { ProfileHeader } from './components/ProfileHeader';
 import { SellerCenterLink } from './components/SellerCenterLink';
@@ -37,6 +40,10 @@ const Profile = () => {
     navigate,
     shop
   } = useProfile();
+
+  const { config: currencyConfig, userCurrency, setUserCurrency } = useCurrencyStore();
+  const isThai = i18n.language.startsWith('th');
+  const activeRate = getActiveExchangeRate(currencyConfig);
 
   if (loading || !user) return <SkeletonProfile />;
 
@@ -82,6 +89,28 @@ const Profile = () => {
           color: "bg-blue-400",
           onClick: toggleLanguage
         },
+        ...(currencyConfig.is_currency_enabled
+          ? [
+              {
+                label: `${isThai ? 'สกุลเงิน' : 'Currency'}: ${userCurrency === 'THB' ? 'THB (฿)' : 'USD ($)'}`,
+                icon: <Coins size={18} />,
+                color: "bg-emerald-500",
+                onClick: () => {
+                  const next = userCurrency === 'USD' ? 'THB' : 'USD';
+                  setUserCurrency(next);
+                  toast.success(
+                    next === 'THB'
+                      ? isThai
+                        ? `เปลี่ยนสกุลเงินเป็น บาท (฿) • 1 USD = ฿${activeRate.toFixed(2)}`
+                        : `Currency set to THB (฿) • 1 USD = ฿${activeRate.toFixed(2)}`
+                      : isThai
+                        ? 'เปลี่ยนสกุลเงินเป็น USD ($)'
+                        : 'Currency set to USD ($)'
+                  );
+                }
+              }
+            ]
+          : []),
         { label: t('notifications', 'Notifications'), icon: <Bell size={18} />, color: "bg-pink-500", to: '/notifications' },
       ]
     },

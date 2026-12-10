@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Star, Eye, Loader2 } from 'lucide-react';
 import ImageWithFallback from '../../../components/ui/ImageWithFallback';
+import { useFormatCurrency } from '../../../store/useCurrencyStore';
 
 interface ProductGridProps {
   products: any[];
@@ -17,6 +18,7 @@ export const ProductGrid = ({
   hasMore,
   observerTarget
 }: ProductGridProps) => {
+  const { formatCurrency } = useFormatCurrency();
   return (
     <div className="space-y-6 pb-20 text-left">
       <div className={viewMode === 'grid' ? "grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-5" : "space-y-3"}>
@@ -67,7 +69,7 @@ export const ProductGrid = ({
               </p>
               <h3 className="font-bold text-slate-900 dark:text-white line-clamp-2 text-[11px] sm:text-sm uppercase tracking-tight">{product.name}</h3>
               <div className="flex flex-wrap justify-between items-center mt-2 gap-x-2 gap-y-1">
-                <p className="text-sm sm:text-base font-black text-primary-500">${product.price.toLocaleString()}</p>
+                <p className="text-sm sm:text-base font-black text-primary-500">{formatCurrency(product.price)}</p>
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   <div className="flex items-center gap-1 bg-yellow-400/5 text-yellow-500 px-1 py-0.5 rounded-md">
                     <Star size={8} className={product.average_rating > 0 ? "fill-yellow-400" : ""} />
